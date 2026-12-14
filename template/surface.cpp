@@ -177,6 +177,29 @@ void Surface::CopyTo( Surface* d, int x, int y )
 	}
 }
 
+void Surface::CopyToScaled( Surface* d )
+{
+	int h = d->height, w = d->width;
+	float dx = (float)width / w;
+	float dy = (float)height / h;
+	// loop over pixels in surface d
+	float thisy = 0;
+	for( int a = 0, y = 0; y < h; y++ ) 
+	{
+		float thisx = 0;
+		for( int x = 0; x < w; x++ )
+		{
+			// read pixel from this
+			uint p = pixels[(int)thisx + (int)thisy * this->width];
+			// plot pixel to d
+			d->pixels[a++] = p; //d->Plot( x, y, p );
+			// advance
+			thisx += dx;
+		}
+		thisy += dy;
+	}
+}
+
 void Surface::SetChar( int c, const char* c1, const char* c2, const char* c3, const char* c4, const char* c5 )
 {
 	strcpy( font[c][0], c1 );

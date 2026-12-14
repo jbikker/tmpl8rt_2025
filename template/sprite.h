@@ -28,7 +28,7 @@ public:
 	void InitializeStartData();
 private:
 	// attributes
-	int width, height;
+	unsigned int width, height;
 	unsigned int numFrames;
 	unsigned int currentFrame;
 	unsigned int flags;

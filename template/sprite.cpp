@@ -30,8 +30,8 @@ Sprite::~Sprite()
 // draw sprite to target surface
 void Sprite::Draw( Surface* target, int x, int y )
 {
-	if (x < -width || x >( target->width + width )) return;
-	if (y < -height || y >( target->height + height )) return;
+	if (x < -(int)width || x >( int )(target->width + width)) return;
+	if (y < -(int)height || y >( int )(target->height + height)) return;
 	int x1 = x, x2 = x + width;
 	int y1 = y, y2 = y + height;
 	uint* src = GetBuffer() + currentFrame * width;
@@ -81,11 +81,11 @@ void Sprite::InitializeStartData()
 	for (unsigned int f = 0; f < numFrames; ++f)
 	{
 		start[f] = new unsigned int[height];
-		for (int y = 0; y < height; ++y)
+		for (unsigned int y = 0; y < height; ++y)
 		{
 			start[f][y] = width;
 			uint* addr = GetBuffer() + f * width + y * width * numFrames;
-			for (int x = 0; x < width; ++x) if (addr[x])
+			for (unsigned int x = 0; x < width; ++x) if (addr[x])
 			{
 				start[f][y] = x;
 				break;
