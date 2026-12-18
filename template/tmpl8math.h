@@ -8,8 +8,6 @@
 
 #pragma once
 
-namespace Tmpl8
-{
 #pragma warning ( push )
 #pragma warning ( disable: 4201 /* nameless struct / union */ )
 
@@ -127,13 +125,16 @@ struct ALIGN( 4 ) uchar4
 };
 
 #pragma warning ( pop )
-}
 
-using namespace Tmpl8;
-
-// math
-inline float fminf( const float a, const float b ) { return a < b ? a : b; }
-inline float fmaxf( const float a, const float b ) { return a > b ? a : b; }
+// math; fminf and fmaxf for scalars come from the C library
+inline int min( const int a, const int b ) { return a < b ? a : b; }
+inline uint min( const uint a, const uint b ) { return a < b ? a : b; }
+inline float min( const float a, const float b ) { return a < b ? a : b; }
+inline double min( const double a, const double b ) { return a < b ? a : b; }
+inline int max( const int a, const int b ) { return a > b ? a : b; }
+inline uint max( const uint a, const uint b ) { return a > b ? a : b; }
+inline float max( const float a, const float b ) { return a > b ? a : b; }
+inline double max( const double a, const double b ) { return a > b ? a : b; }
 inline float rsqrtf( const float x ) { return 1.0f / sqrtf( x ); }
 inline constexpr float sqrf( const float x ) { return x * x; }
 inline constexpr int sqr( int x ) { return x * x; }

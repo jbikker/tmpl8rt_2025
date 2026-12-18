@@ -1,5 +1,3 @@
-#include "precomp.h"
-
 // dear imgui, v1.89.2 WIP
 // (widgets code)
 

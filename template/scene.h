@@ -19,8 +19,6 @@
 #define PLANE_Y(o,i) {t=-(ray.O.y+o)*ray.rD.y;if(t<ray.t&&t>0)ray.t=t,ray.objIdx=i;}
 #define PLANE_Z(o,i) {t=-(ray.O.z+o)*ray.rD.z;if(t<ray.t&&t>0)ray.t=t,ray.objIdx=i;}
 
-namespace Tmpl8 {
-
 class alignas(64) Ray
 {
 public:
@@ -302,7 +300,14 @@ public:
 };
 
 // -----------------------------------------------------------
-// Torus primitive - Inigo Quilez, ShaderToy 4sBGDy
+// Torus primitive
+// Torus around the local z-axis, with ring radius a and tube
+// radius b, placed in the scene with matrix T. Rays may start
+// inside the tube, so this is a good candidate for glass.
+// The intersection is found by finding the roots of a quartic
+// polynomial in t. The derivative of that quartic (a cubic) is
+// solved analytically; between its roots the quartic is
+// monotonic, so a sign change there brackets exactly one root.
 // -----------------------------------------------------------
 class Torus
 {
@@ -316,141 +321,12 @@ public:
 	}
 	void Intersect( Ray& ray ) const
 	{
-		// via: https://www.shadertoy.com/view/4sBGDy
-		float3 O = TransformPosition( ray.O, invT );
-		float3 D = TransformVector( ray.D, invT );
-		// extension rays need double precision for the quadratic solver!
-		double po = 1, m = dot( O, O ), k3 = dot( O, D ), k32 = k3 * k3;
-		// bounding sphere test
-		double v = k32 - m + r2;
-		if (v < 0) return;
-		// setup torus intersection
-		double k = (m - rt2 - rc2) * 0.5, k2 = k32 + rc2 * D.z * D.z + k;
-		double k1 = k * k3 + rc2 * O.z * D.z, k0 = k * k + rc2 * O.z * O.z - rc2 * rt2;
-		// solve quadratic equation
-		if (fabs( k3 * (k32 - k2) + k1 ) < 0.0001)
-		{
-			swap( k1, k3 );
-			po = -1, k0 = 1 / k0, k1 = k1 * k0, k2 = k2 * k0, k3 = k3 * k0, k32 = k3 * k3;
-		}
-		double c2 = 2 * k2 - 3 * k32, c1 = k3 * (k32 - k2) + k1;
-		double c0 = k3 * (k3 * (-3 * k32 + 4 * k2) - 8 * k1) + 4 * k0;
-		c2 *= 0.33333333333, c1 *= 2, c0 *= 0.33333333333;
-		double Q = c2 * c2 + c0, R = 3 * c0 * c2 - c2 * c2 * c2 - c1 * c1;
-		double h = R * R - Q * Q * Q, z;
-		if (h < 0)
-		{
-			const double sQ = sqrt( Q );
-			z = 2 * sQ * cos( acos( R / (sQ * Q) ) * 0.33333333333 );
-		}
-		else
-		{
-		#if 1
-			const double sQ = cbrtFast( sqrt( h ) + fabs( R ) ); // by Jeppe Vroegindeweij
-		#else
-			const double sQ = cbrt( sqrt( h ) + fabs( R ) ); // pow( sqrt( h ) + fabs( R ), 0.3333333 );
-		#endif
-			z = copysign( fabs( sQ + Q / sQ ), R );
-		}
-		z = c2 - z;
-		double d1 = z - 3 * c2, d2 = z * z - 3 * c0;
-		if (fabs( d1 ) < 1.0e-8)
-		{
-			if (d2 < 0) return;
-			d2 = sqrt( d2 );
-		}
-		else
-		{
-			if (d1 < 0) return;
-			d1 = sqrt( d1 * 0.5 ), d2 = c1 / d1;
-		}
-		double t = 1e20;
-		h = d1 * d1 - z + d2;
-		if (h > 0)
-		{
-			h = sqrt( h );
-			double t1 = -d1 - h - k3, t2 = -d1 + h - k3;
-			t1 = (po < 0) ? 2 / t1 : t1, t2 = (po < 0) ? 2 / t2 : t2;
-			if (t1 > 0) t = t1;
-			if (t2 > 0) t = min( t, t2 );
-		}
-		h = d1 * d1 - z - d2;
-		if (h > 0)
-		{
-			h = sqrt( h );
-			double t1 = d1 - h - k3, t2 = d1 + h - k3;
-			t1 = (po < 0) ? 2 / t1 : t1, t2 = (po < 0) ? 2 / t2 : t2;
-			if (t1 > 0) t = min( t, t1 );
-			if (t2 > 0) t = min( t, t2 );
-		}
-		float ft = (float)t;
-		if (ft > 0 && ft < ray.t) ray.t = ft, ray.objIdx = objIdx;
+		const double t = FindRoot( ray, false );
+		if (t > 0 && (float)t < ray.t) ray.t = (float)t, ray.objIdx = objIdx;
 	}
 	bool IsOccluded( const Ray& ray ) const
 	{
-		// via: https://www.shadertoy.com/view/4sBGDy
-		float3 O = TransformPosition( ray.O, invT );
-		float3 D = TransformVector( ray.D, invT );
-		float po = 1, m = dot( O, O ), k3 = dot( O, D ), k32 = k3 * k3;
-		// bounding sphere test
-		float v = k32 - m + r2;
-		if (v < 0.0) return false;
-		// setup torus intersection
-		float k = (m - rt2 - rc2) * 0.5f, k2 = k32 + rc2 * D.z * D.z + k;
-		float k1 = k * k3 + rc2 * O.z * D.z, k0 = k * k + rc2 * O.z * O.z - rc2 * rt2;
-		// solve quadratic equation
-		if (fabs( k3 * (k32 - k2) + k1 ) < 0.01f)
-		{
-			swap( k1, k3 );
-			po = -1, k0 = 1 / k0, k1 = k1 * k0, k2 = k2 * k0, k3 = k3 * k0, k32 = k3 * k3;
-		}
-		float c2 = 2 * k2 - 3 * k32, c1 = k3 * (k32 - k2) + k1;
-		float c0 = k3 * (k3 * (-3 * k32 + 4 * k2) - 8 * k1) + 4 * k0;
-		c2 *= 0.33333333333f, c1 *= 2, c0 *= 0.33333333333f;
-		float Q = c2 * c2 + c0, R = 3 * c0 * c2 - c2 * c2 * c2 - c1 * c1;
-		float h = R * R - Q * Q * Q, z = 0;
-		if (h < 0)
-		{
-			const float sQ = sqrtf( Q );
-			z = 2 * sQ * cosf( acosf( R / (sQ * Q) ) * 0.3333333f );
-		}
-		else
-		{
-		#if 1
-			const float sQ = (float)cbrtFast( sqrtf( h ) + fabsf( R ) );
-		#else
-			const float sQ = cbrtf( sqrtf( h ) + fabs( R ) ); // powf( sqrtf( h ) + fabs( R ), 0.3333333f );
-		#endif
-			z = copysign( fabs( sQ + Q / sQ ), R );
-		}
-		z = c2 - z;
-		float d1 = z - 3 * c2, d2 = z * z - 3 * c0;
-		if (fabs( d1 ) < 1.0e-4f)
-		{
-			if (d2 < 0) return false;
-			d2 = sqrtf( d2 );
-		}
-		else
-		{
-			if (d1 < 0.0) return false;
-			d1 = sqrtf( d1 * 0.5f ), d2 = c1 / d1;
-		}
-		float t = 1e20f;
-		h = d1 * d1 - z + d2;
-		if (h > 0)
-		{
-			float t1 = -d1 - sqrtf( h ) - k3;
-			t1 = (po < 0) ? 2 / t1 : t1;
-			if (t1 > 0 && t1 < ray.t) return true;
-		}
-		h = d1 * d1 - z - d2;
-		if (h > 0)
-		{
-			float t1 = d1 - sqrtf( h ) - k3;
-			t1 = (po < 0) ? 2 / t1 : t1;
-			if (t1 > 0 && t1 < ray.t) return true;
-		}
-		return false;
+		return FindRoot( ray, true ) > 0;
 	}
 	float3 GetNormal( const float3 I ) const
 	{
@@ -465,23 +341,86 @@ public:
 	float rt2, rc2, r2;
 	int objIdx;
 	mat4 T, invT;
-	// these are helper functions for the torus code
-	// these function will find the cubic root up till a certain accuracy using the newtonian method
-	float cbrtfFast( const float n ) const {
-
-		float x1 = n / 10.0f, x2 = 1.0f;
-		int turn = 0;
-		while (fabs( x1 - x2 ) > 0.00000001 && turn++ < 100)
-			x1 = x2, x2 = (2.0f / 3.0f * x1) + (n / (3.0f * x1 * x1));
-		return x2;
+private:
+	// nearest intersection distance in (0, ray.t), or -1 if there is none.
+	// With anyHit set, returns 1 as soon as an intersection is known to exist.
+	double FindRoot( const Ray& ray, const bool anyHit ) const
+	{
+		// ray in object space, in double precision, with a normalized direction
+		const float3 Of = TransformPosition( ray.O, invT ), Df = TransformVector( ray.D, invT );
+		double ox = Of.x, oy = Of.y, oz = Of.z, dx = Df.x, dy = Df.y, dz = Df.z;
+		const double len = sqrt( dx * dx + dy * dy + dz * dz ), rlen = 1 / len;
+		dx *= rlen, dy *= rlen, dz *= rlen;
+		const double tmax = ray.t * len;
+		// clip against the bounding sphere, slightly enlarged: the torus touches
+		// the exact sphere at its outer equator
+		const double b = ox * dx + oy * dy + oz * dz, c = ox * ox + oy * oy + oz * oz - r2 * 1.002;
+		double h = b * b - c;
+		if (h < 0) return -1;
+		h = sqrt( h );
+		const double t0 = -b - h, t1 = -b + h;
+		if (t1 <= 0 || t0 >= tmax) return -1;
+		// move the origin to the sphere entry point, for numerical stability
+		const double toff = t0 > 0 ? t0 : 0, tend = (t1 < tmax ? t1 : tmax) - toff;
+		ox += toff * dx, oy += toff * dy, oz += toff * dz;
+		// quartic t^4 + a3 t^3 + a2 t^2 + a1 t + a0; negative inside the tube
+		const double k = ox * dx + oy * dy + oz * dz, s = ox * ox + oy * oy + oz * oz + rc2 - rt2;
+		const double a3 = 4 * k, a2 = 4 * k * k + 2 * s - 4 * rc2 * (dx * dx + dy * dy);
+		const double a1 = 4 * k * s - 8 * rc2 * (ox * dx + oy * dy), a0 = s * s - 4 * rc2 * (ox * ox + oy * oy);
+		// roots of the derivative split [0, tend] into monotonic intervals
+		double cp[4];
+		const int n = SolveCubic( 0.75 * a3, 0.5 * a2, 0.25 * a1, cp );
+		cp[n] = tend;
+		double ta = 0, fa = a0;
+		for (int i = 0; i <= n; i++)
+		{
+			double tb = cp[i] < tend ? cp[i] : tend;
+			if (tb <= ta) continue;
+			const double fb = (((tb + a3) * tb + a2) * tb + a1) * tb + a0;
+			if ((fa < 0) != (fb < 0))
+			{
+				if (anyHit) return 1;
+				// safeguarded Newton iteration on the bracketed root
+				double lo = ta, hi = tb, flo = fa, t = ta - fa * (tb - ta) / (fb - fa);
+				for (int j = 0; j < 64; j++)
+				{
+					const double ft = (((t + a3) * t + a2) * t + a1) * t + a0;
+					if (ft == 0) break;
+					if ((ft < 0) == (flo < 0)) lo = t, flo = ft; else hi = t;
+					const double df = ((4 * t + 3 * a3) * t + 2 * a2) * t + a1;
+					double tn = t - ft / df;
+					if (!(tn > lo && tn < hi)) tn = 0.5 * (lo + hi);
+					const bool done = fabs( tn - t ) < 1e-9;
+					t = tn;
+					if (done) break;
+				}
+				return (toff + t) * rlen;
+			}
+			ta = tb, fa = fb;
+		}
+		return -1;
 	}
-	double cbrtFast( const double n ) const {
-
-		double x1 = n / 10.0f, x2 = 1.0f;
-		int turn = 0;
-		while (fabs( x1 - x2 ) > 0.00000001 && turn++ < 100)
-			x1 = x2, x2 = (2.0f / 3.0f * x1) + (n / (3.0f * x1 * x1));
-		return x2;
+	// real roots of x^3 + b x^2 + c x + d, in ascending order
+	static int SolveCubic( const double b, const double c, const double d, double* x )
+	{
+		const double b3 = b * (1.0 / 3), p = c - b * b3, q = 2 * b3 * b3 * b3 - b3 * c + d;
+		const double disc = q * q * 0.25 + p * p * p * (1.0 / 27);
+		if (disc > 0)
+		{
+			const double sd = sqrt( disc );
+			x[0] = std::cbrt( -0.5 * q + sd ) + std::cbrt( -0.5 * q - sd ) - b3;
+			return 1;
+	}
+		if (p == 0) { x[0] = -b3; return 1; }
+		// three real roots: trigonometric method
+		const double m = 2 * sqrt( -p * (1.0 / 3) );
+		double arg = 3 * q / (p * m);
+		arg = arg < -1 ? -1 : (arg > 1 ? 1 : arg);
+		const double phi = acos( arg ) * (1.0 / 3);
+		x[0] = m * cos( phi + 2 * PI / 3 ) - b3; // smallest
+		x[1] = m * cos( phi - 2 * PI / 3 ) - b3;
+		x[2] = m * cos( phi ) - b3; // largest
+		return 3;
 	}
 };
 
@@ -491,6 +430,12 @@ public:
 // list of primitives, so that the nearest hit can be returned.
 // For this hit (distance, obj id), we can query the normal and
 // albedo.
+// To add a primitive, update all of these, which select by objIdx:
+// - the constructor (give it a unique objIdx) and the data members
+// - FindNearest, and IsOccluded if it should cast shadows
+// - GetNormal and GetAlbedo; note that planes are handled with
+//   index arithmetic (objIdx 4..9), so keep those indices intact
+// - GetReflectivity, GetRefractivity and GetAbsorption
 // -----------------------------------------------------------
 class Scene
 {
@@ -512,8 +457,6 @@ public:
 		torus.T = mat4::Translate( -0.25f, 0, 2 ) * mat4::RotateX( PI / 4 );
 		torus.invT = torus.T.Inverted();
 		SetTime( 0 );
-		// Note: once we have triangle support we should get rid of the class
-		// hierarchy: virtuals reduce performance somewhat.
 	}
 	void SetTime( float t )
 	{
@@ -599,10 +542,13 @@ public:
 		if (torus.IsOccluded( ray )) return true;
 		return false; // skip planes and rounded corners
 	}
-	float3 GetNormal( const int objIdx, const float3 I, const float3 wo ) const
+	float3 GetNormal( const int objIdx, const float3 I ) const
 	{
 		// we get the normal after finding the nearest intersection:
 		// this way we prevent calculating it multiple times.
+		// The normal is the geometric outward normal; it is not flipped
+		// towards the ray. Note that the room is seen from the inside of
+		// the 'rounded corners' sphere (objIdx 2).
 		if (objIdx == -1) return float3( 0 ); // or perhaps we should just crash
 		float3 N;
 		if (objIdx == 0) N = quad.GetNormal( I );
@@ -616,7 +562,6 @@ public:
 			N = float3( 0 );
 			N[(objIdx - 4) / 2] = 1 - 2 * (float)(objIdx & 1);
 		}
-		if (dot( N, wo ) > 0) N = -N; // hit backside / inside
 		return N;
 	}
 	float3 GetAlbedo( int objIdx, float3 I ) const
@@ -655,4 +600,3 @@ public:
 	Torus torus;
 };
 
-}

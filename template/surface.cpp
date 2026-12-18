@@ -10,8 +10,6 @@
 #define STBI_NO_PNM
 #include "../lib/stb_image.h"
 
-using namespace Tmpl8;
-
 // Surface class implementation
 
 Surface::Surface( int w, int h, uint* b ) : pixels( b ), width( w ), height( h ) {}

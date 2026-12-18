@@ -1,6 +1,5 @@
 #pragma once
 
-namespace Tmpl8 {
 class Camera
 {
 public:
@@ -54,4 +53,3 @@ public:
 	float3 camPos, camTarget;
 	float3 topLeft, topRight, bottomLeft;
 };
-}

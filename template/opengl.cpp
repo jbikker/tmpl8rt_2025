@@ -34,25 +34,7 @@ void _CheckGL( const char* f, int l )
 	}
 }
 
-GLuint CreateVBO( const GLfloat* data, const uint size )
-{
-	GLuint id;
-	glGenBuffers( 1, &id );
-	glBindBuffer( GL_ARRAY_BUFFER, id );
-	glBufferData( GL_ARRAY_BUFFER, size, data, GL_STATIC_DRAW );
-	CheckGL();
-	return id;
-}
-
-void BindVBO( const uint idx, const uint N, const GLuint id )
-{
-	glEnableVertexAttribArray( idx );
-	glBindBuffer( GL_ARRAY_BUFFER, id );
-	glVertexAttribPointer( idx, N, GL_FLOAT, GL_FALSE, 0, (void*)0 );
-	CheckGL();
-}
-
-void CheckShader( GLuint shader )
+static void CheckShader( GLuint shader )
 {
 	char buffer[1024];
 	memset( buffer, 0, sizeof( buffer ) );
@@ -62,7 +44,7 @@ void CheckShader( GLuint shader )
 	FATALERROR_IF( length > 0 && strstr( buffer, "ERROR" ), "Shader compile error:\n%s", buffer );
 }
 
-void CheckProgram( GLuint id )
+static void CheckProgram( GLuint id )
 {
 	char buffer[1024];
 	memset( buffer, 0, sizeof( buffer ) );
@@ -79,11 +61,13 @@ void DrawQuad()
 	{
 		// generate buffers
 		static const GLfloat verts[] = { -1, 1, 1, 1, -1, -1, 1, 1, -1, -1, 1, -1 };
-		GLuint vbo = CreateVBO( verts, sizeof( verts ) );
+		GLuint vbo;
+		glGenBuffers( 1, &vbo );
+		glBindBuffer( GL_ARRAY_BUFFER, vbo );
+		glBufferData( GL_ARRAY_BUFFER, sizeof( verts ), verts, GL_STATIC_DRAW );
 		glGenVertexArrays( 1, &vao );
 		glBindVertexArray( vao );
 		glEnableVertexAttribArray( 0 );
-		glBindBuffer( GL_ARRAY_BUFFER, vbo );
 		glVertexAttribPointer( 0, 2, GL_FLOAT, GL_FALSE, 0, NULL );
 		glBindVertexArray( 0 );
 		CheckGL();
@@ -95,35 +79,16 @@ void DrawQuad()
 }
 
 // OpenGL texture wrapper class
-GLTexture::GLTexture( uint w, uint h, uint type )
+GLTexture::GLTexture( uint w, uint h )
 {
 	width = w, height = h;
 	glGenTextures( 1, &ID );
 	glBindTexture( GL_TEXTURE_2D, ID );
-	if (type == DEFAULT)
-	{
-		// regular texture
-		glTexImage2D( GL_TEXTURE_2D, 0, GL_RGB, width, height, 0, GL_BGR, GL_UNSIGNED_BYTE, 0 );
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
-	}
-	else if (type == INTTARGET)
-	{
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
-		glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0 );
-	}
-	else /* type == FLOAT */
-	{
-		// floating point texture
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
-		glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA32F, width, height, 0, GL_RGBA, GL_FLOAT, 0 );
-	}
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+	glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0 );
 	glBindTexture( GL_TEXTURE_2D, 0 );
 	CheckGL();
 }
@@ -134,13 +99,6 @@ GLTexture::~GLTexture()
 	CheckGL();
 }
 
-void GLTexture::Bind( const uint slot )
-{
-	glActiveTexture( GL_TEXTURE0 + slot );
-	glBindTexture( GL_TEXTURE_2D, ID );
-	CheckGL();
-}
-
 void GLTexture::CopyFrom( Surface* src )
 {
 	glBindTexture( GL_TEXTURE_2D, ID );
@@ -148,48 +106,8 @@ void GLTexture::CopyFrom( Surface* src )
 	CheckGL();
 }
 
-void GLTexture::CopyTo( Surface* dst )
-{
-	glBindTexture( GL_TEXTURE_2D, ID );
-	glGetTexImage( GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, dst->pixels );
-	CheckGL();
-}
-
 // Shader class implementation
-Shader::Shader( const char* vfile, const char* pfile, bool fromString )
-{
-	if (fromString)
-	{
-		Compile( vfile, pfile );
-	}
-	else
-	{
-		Init( vfile, pfile );
-	}
-}
-
-Shader::~Shader()
-{
-	glDetachShader( ID, pixel );
-	glDetachShader( ID, vertex );
-	glDeleteShader( pixel );
-	glDeleteShader( vertex );
-	glDeleteProgram( ID );
-	CheckGL();
-}
-
-void Shader::Init( const char* vfile, const char* pfile )
-{
-	string vsText = TextFileRead( vfile );
-	string fsText = TextFileRead( pfile );
-	FATALERROR_IF( vsText.size() == 0, "File %s not found", vfile );
-	FATALERROR_IF( fsText.size() == 0, "File %s not found", pfile );
-	const char* vertexText = vsText.c_str();
-	const char* fragmentText = fsText.c_str();
-	Compile( vertexText, fragmentText );
-}
-
-void Shader::Compile( const char* vtext, const char* ftext )
+Shader::Shader( const char* vtext, const char* ftext )
 {
 	vertex = glCreateShader( GL_VERTEX_SHADER );
 	pixel = glCreateShader( GL_FRAGMENT_SHADER );
@@ -202,11 +120,19 @@ void Shader::Compile( const char* vtext, const char* ftext )
 	ID = glCreateProgram();
 	glAttachShader( ID, vertex );
 	glAttachShader( ID, pixel );
-	glBindAttribLocation( ID, 0, "pos" );
-	glBindAttribLocation( ID, 1, "tuv" );
-	CheckGL();
+	glBindAttribLocation( ID, 0, "p" ); // vertex position, see DrawQuad
 	glLinkProgram( ID );
 	CheckProgram( ID );
+	CheckGL();
+}
+
+Shader::~Shader()
+{
+	glDetachShader( ID, pixel );
+	glDetachShader( ID, vertex );
+	glDeleteShader( pixel );
+	glDeleteShader( vertex );
+	glDeleteProgram( ID );
 	CheckGL();
 }
 
@@ -227,30 +153,5 @@ void Shader::SetInputTexture( uint slot, const char* name, GLTexture* texture )
 	glActiveTexture( GL_TEXTURE0 + slot );
 	glBindTexture( GL_TEXTURE_2D, texture->ID );
 	glUniform1i( glGetUniformLocation( ID, name ), slot );
-	CheckGL();
-}
-
-void Shader::SetInputMatrix( const char* name, const mat4& matrix )
-{
-	const GLfloat* data = (const GLfloat*)&matrix;
-	glUniformMatrix4fv( glGetUniformLocation( ID, name ), 1, GL_FALSE, data );
-	CheckGL();
-}
-
-void Shader::SetFloat( const char* name, const float v )
-{
-	glUniform1f( glGetUniformLocation( ID, name ), v );
-	CheckGL();
-}
-
-void Shader::SetInt( const char* name, const int v )
-{
-	glUniform1i( glGetUniformLocation( ID, name ), v );
-	CheckGL();
-}
-
-void Shader::SetUInt( const char* name, const uint v )
-{
-	glUniform1ui( glGetUniformLocation( ID, name ), v );
 	CheckGL();
 }

@@ -528,7 +528,7 @@ union GL3WProcs {
 GL3W_API extern union GL3WProcs imgl3wProcs;
 
 /* OpenGL functions */
-/* #define glActiveTexture                   imgl3wProcs.gl.ActiveTexture
+#define glActiveTexture                   imgl3wProcs.gl.ActiveTexture
 #define glAttachShader                    imgl3wProcs.gl.AttachShader
 #define glBindBuffer                      imgl3wProcs.gl.BindBuffer
 #define glBindSampler                     imgl3wProcs.gl.BindSampler
@@ -585,7 +585,7 @@ GL3W_API extern union GL3WProcs imgl3wProcs;
 #define glUniformMatrix4fv                imgl3wProcs.gl.UniformMatrix4fv
 #define glUseProgram                      imgl3wProcs.gl.UseProgram
 #define glVertexAttribPointer             imgl3wProcs.gl.VertexAttribPointer
-#define glViewport                        imgl3wProcs.gl.Viewport */
+#define glViewport                        imgl3wProcs.gl.Viewport
 
 #ifdef __cplusplus
 }

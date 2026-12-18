@@ -29,6 +29,9 @@
     <ClCompile Include="..\template\opengl.cpp">
       <Filter>template</Filter>
     </ClCompile>
+    <ClCompile Include="..\template\precomp.cpp">
+      <Filter>template</Filter>
+    </ClCompile>
     <ClCompile Include="..\template\surface.cpp">
       <Filter>template</Filter>
     </ClCompile>

@@ -1,12 +1,5 @@
 #include "precomp.h"
-
-// -----------------------------------------------------------
-// Initialize the renderer
-// -----------------------------------------------------------
-void Renderer::Init()
-{
-	// implement if you want to do things on startup
-}
+#include "renderer.h"
 
 // -----------------------------------------------------------
 // Evaluate light transport
@@ -16,7 +9,7 @@ float3 Renderer::Trace( Ray& ray )
 	scene.FindNearest( ray );
 	if (ray.objIdx == -1) return 0; // or a fancy sky color
 	float3 I = ray.O + ray.t * ray.D;
-	float3 N = scene.GetNormal( ray.objIdx, I, ray.D );
+	float3 N = scene.GetNormal( ray.objIdx, I );
 	float3 albedo = scene.GetAlbedo( ray.objIdx, I );
 	/* visualize normal */ // return (N + 1) * 0.5f;
 	/* visualize distance */ // return 0.1f * float3( ray.t, ray.t, ray.t );
@@ -45,12 +38,10 @@ void Renderer::Tick( float deltaTime )
 			screen->pixels[x + y * SCRWIDTH] = RGBF32_to_RGB8( &pixel );
 		}
 	}
-	// performance report - running average - ms, MRays/s
-	static float avg = 10, alpha = 1;
-	avg = (1 - alpha) * avg + alpha * t.elapsed() * 1000;
+	// performance report - running average, shown in UI()
+	static float alpha = 1;
+	frameTime = (1 - alpha) * frameTime + alpha * t.elapsed() * 1000;
 	if (alpha > 0.05f) alpha *= 0.5f;
-	float fps = 1000.0f / avg, rps = (SCRWIDTH * SCRHEIGHT) / avg;
-	printf( "%5.2fms (%.1ffps) - %.1fMrays/s\n", avg, fps, rps / 1000 );
 	// handle user input
 	camera.HandleInput( deltaTime );
 }
@@ -60,6 +51,9 @@ void Renderer::Tick( float deltaTime )
 // -----------------------------------------------------------
 void Renderer::UI()
 {
+	// performance
+	const float fps = 1000.0f / frameTime, rps = (SCRWIDTH * SCRHEIGHT) / frameTime;
+	ImGui::Text( "%5.2fms (%.1ffps) - %.1fMrays/s", frameTime, fps, rps / 1000 );
 	// animation toggle
 	ImGui::Checkbox( "Animate scene", &animating );
 	// ray query on mouse

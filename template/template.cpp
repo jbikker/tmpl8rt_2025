@@ -8,12 +8,12 @@
 #pragma comment( linker, "/subsystem:windows /ENTRY:mainCRTStartup" )
 #endif
 
-using namespace Tmpl8;
+#include "renderer.h"
 
 // Enable usage of dedicated GPUs in notebooks
 // Note: this does cause the linker to produce a .lib and .exp file;
 // see http://developer.download.nvidia.com/devzone/devcenter/gamegraphics/files/OptimusRenderingPolicies.pdf
-#ifdef WIN32
+#ifdef _WIN32
 extern "C"
 {
 	__declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;
@@ -25,19 +25,10 @@ extern "C"
 }
 #endif
 
-GLFWwindow* window = 0;
-GLFWwindow* GetGLFWWindow() { return window; }
+static GLFWwindow* window = 0;
 static bool hasFocus = true, running = true;
-static GLTexture* renderTarget = 0;
-static int scrwidth = 0, scrheight = 0;
 static TheApp* app = 0;
-uint keystate[512] = { 0 };
-
-// static member data for instruction set support class
-static const CPUCaps cpucaps;
-
-// provide access to the render target, for OpenCL / OpenGL interop
-GLTexture* GetRenderTarget() { return renderTarget; }
+static uint keystate[512] = { 0 };
 
 // provide access to window focus state
 bool WindowHasFocus() { return hasFocus; }
@@ -46,12 +37,6 @@ bool WindowHasFocus() { return hasFocus; }
 bool IsKeyDown( const uint key ) { return keystate[key & 511] == 1; }
 
 // GLFW callbacks
-void InitRenderTarget( int w, int h )
-{
-	// allocate render target and surface
-	scrwidth = w, scrheight = h;
-	renderTarget = new GLTexture( scrwidth, scrheight, GLTexture::INTTARGET );
-}
 void ReshapeWindowCallback( GLFWwindow*, int w, int h )
 {
 	glViewport( 0, 0, w, h );
@@ -137,7 +122,7 @@ int main()
 	glfwShowWindow( window );
 #endif
 	// initialize application
-	InitRenderTarget( SCRWIDTH, SCRHEIGHT );
+	GLTexture* renderTarget = new GLTexture( SCRWIDTH, SCRHEIGHT );
 	Surface* screen = new Surface( SCRWIDTH, SCRHEIGHT );
 	app = new Renderer();
 	app->screen = screen;
@@ -153,7 +138,7 @@ int main()
 	// basic shader: copy the render target to the window
 	Shader* shader = new Shader(
 		"#version 330\nin vec4 p;\nout vec2 u;void main(){u=vec2((p.x+1)/2,1-(p.y+1)/2);gl_Position=vec4(p.x,p.y,1,1);}",
-		"#version 330\nuniform sampler2D c;in vec2 u;out vec4 f;void main(){f=texture(c,u);}", true );
+		"#version 330\nuniform sampler2D c;in vec2 u;out vec4 f;void main(){f=texture(c,u);}" );
 	float deltaTime = 0;
 	static int frameNr = 0;
 	static Timer timer;
@@ -174,16 +159,9 @@ int main()
 			ImGui_ImplOpenGL3_NewFrame();
 			ImGui_ImplGlfw_NewFrame();
 			ImGui::NewFrame();
-			app->uiUpdated = true;
-			app->UI(); // app->uiUpdated will be false if Render::UI() was not implemented
-			if (app->uiUpdated)
-			{
+			app->UI();
 				ImGui::Render();
 				ImGui_ImplOpenGL3_RenderDrawData( ImGui::GetDrawData() );
-				int display_w, display_h;
-				glfwGetFramebufferSize( window, &display_w, &display_h );
-				glViewport( 0, 0, display_w, display_h );
-			}
 			// finalize frame
 			glfwSwapBuffers( window );
 			glfwPollEvents();
@@ -200,87 +178,18 @@ int main()
 	return 0;
 }
 
-// Helper functions
-bool FileIsNewer( const char* file1, const char* file2 )
-{
-	struct stat f1;
-	struct stat f2;
-
-	auto ret = stat( file1, &f1 );
-	FATALERROR_IF( ret, "File %s not found!", file1 );
-
-	if (stat( file2, &f2 )) return true; // second file does not exist
-
-#ifdef _MSC_VER
-	return f1.st_mtime >= f2.st_mtime;
-#else
-	if (f1.st_mtim.tv_sec >= f2.st_mtim.tv_sec)
-		return true;
-	return f1.st_mtim.tv_nsec >= f2.st_mtim.tv_nsec;
-#endif
-}
-
-bool FileExists( const char* f )
-{
-	ifstream s( f );
-	return s.good();
-}
-
-bool RemoveFile( const char* f )
-{
-	if (!FileExists( f )) return false;
-	return !remove( f );
-}
-
-uint FileSize( string filename )
-{
-	ifstream s( filename );
-	return s.good();
-}
-
-string TextFileRead( const char* _File )
-{
-	ifstream s( _File );
-	string str( (istreambuf_iterator<char>( s )), istreambuf_iterator<char>() );
-	s.close();
-	return str;
-}
-
-int LineCount( const string s )
-{
-	const char* p = s.c_str();
-	int lines = 0;
-	while (*p) if (*p++ == '\n') lines++;
-	return lines;
-}
-
-void TextFileWrite( const string& text, const char* _File )
-{
-	ofstream s( _File, ios::binary );
-	int len = (int)text.size();
-	s.write( (const char*)&len, sizeof( len ) );
-	s.write( text.c_str(), len );
-}
-
-// Minimal OpenGL loader: only the functions used by the template and by
-// imgui's OpenGL3 backend. glad.h declares the function pointers; we define
-// and load just these.
+// Minimal OpenGL loader: only the functions used by the template (imgui
+// loads its own). glad.h declares the function pointers; we define and
+// load just these.
 #define TMPL_GL_FUNCTIONS( X ) \
 	X( glActiveTexture ) X( glAttachShader ) X( glBindAttribLocation ) X( glBindBuffer ) \
 	X( glBindTexture ) X( glBindVertexArray ) X( glBufferData ) X( glCompileShader ) \
 	X( glCreateProgram ) X( glCreateShader ) X( glDeleteProgram ) X( glDeleteShader ) \
 	X( glDeleteTextures ) X( glDetachShader ) X( glDisable ) X( glDrawArrays ) \
 	X( glEnableVertexAttribArray ) X( glGenBuffers ) X( glGenTextures ) X( glGenVertexArrays ) \
-	X( glGetError ) X( glGetProgramInfoLog ) X( glGetShaderInfoLog ) X( glGetTexImage ) \
-	X( glGetUniformLocation ) X( glLinkProgram ) X( glShaderSource ) X( glTexImage2D ) \
-	X( glTexParameteri ) X( glUniform1f ) X( glUniform1i ) X( glUniform1ui ) \
-	X( glUniformMatrix4fv ) X( glUseProgram ) X( glVertexAttribPointer ) X( glViewport ) \
-	/* imgui_impl_opengl3 */ \
-	X( glBindSampler ) X( glBlendEquation ) X( glBlendEquationSeparate ) X( glBlendFuncSeparate ) \
-	X( glBufferSubData ) X( glDeleteBuffers ) X( glDeleteVertexArrays ) X( glDrawElements ) \
-	X( glDrawElementsBaseVertex ) X( glEnable ) X( glGetAttribLocation ) X( glGetIntegerv ) \
-	X( glGetProgramiv ) X( glGetShaderiv ) X( glGetString ) X( glGetStringi ) \
-	X( glIsEnabled ) X( glPixelStorei ) X( glPolygonMode ) X( glScissor )
+	X( glGetError ) X( glGetProgramInfoLog ) X( glGetShaderInfoLog ) X( glGetUniformLocation ) \
+	X( glLinkProgram ) X( glShaderSource ) X( glTexImage2D ) X( glTexParameteri ) \
+	X( glUniform1i ) X( glUseProgram ) X( glVertexAttribPointer ) X( glViewport )
 #define TMPL_GL_DEFINE( name ) decltype(glad_##name) glad_##name = 0;
 TMPL_GL_FUNCTIONS( TMPL_GL_DEFINE )
 int gladLoadGL()

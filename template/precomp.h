@@ -14,11 +14,9 @@
 #include <cstdarg>				// va_list
 #include <cstdlib>				// malloc, aligned_alloc, exit
 #include <cstring>				// memset, strlen
-#include <sys/stat.h>			// stat, for FileIsNewer
 #include <chrono>				// timing: struct Timer depends on this
 #include <fstream>				// file i/o
 #include <vector>				// standard template library std::vector
-#include <list>					// standard template library std::list
 #include <algorithm>			// standard algorithms for stl containers
 #include <string>				// strings
 // #include <thread>			// currently unused; enable to use Windows threads.
@@ -35,11 +33,6 @@ typedef unsigned char uchar;
 typedef unsigned int uint;
 typedef unsigned short ushort;
 typedef unsigned short half;
-
-// "leak" common namespaces to all compilation units. This is not standard // C++ practice
-// but a deliberate simplification for template projects. Feel free to remove this if it
-// offends you.
-using namespace std;
 
 // low-level: aligned memory allocations
 #ifdef _MSC_VER
@@ -64,9 +57,6 @@ using namespace std;
 
 // template headers
 #include "surface.h"
-
-// namespaces
-using namespace Tmpl8;
 
 // clang-format off
 
@@ -140,10 +130,7 @@ using namespace Tmpl8;
 #include <GLFW/glfw3native.h>
 #endif
 
-// zlib
-#include "zlib.h"
-
-// opencl & opencl
+// opengl helpers
 #include "opengl.h"
 
 // fatal error reporting (with a pretty window)
@@ -158,110 +145,19 @@ struct Timer
 	Timer() { reset(); }
 	float elapsed() const
 	{
-		chrono::high_resolution_clock::time_point t2 = chrono::high_resolution_clock::now();
-		chrono::duration<double> time_span = chrono::duration_cast<chrono::duration<double>>(t2 - start);
+		std::chrono::high_resolution_clock::time_point t2 = std::chrono::high_resolution_clock::now();
+		std::chrono::duration<double> time_span = std::chrono::duration_cast<std::chrono::duration<double>>(t2 - start);
 		return (float)time_span.count();
 	}
-	void reset() { start = chrono::high_resolution_clock::now(); }
-	chrono::high_resolution_clock::time_point start;
+	void reset() { start = std::chrono::high_resolution_clock::now(); }
+	std::chrono::high_resolution_clock::time_point start;
 };
 
-// forward declaration of helper functions
+// fatal error reporting
 void FatalError( const char* fmt, ... );
-bool FileIsNewer( const char* file1, const char* file2 );
-bool FileExists( const char* f );
-bool RemoveFile( const char* f );
-string TextFileRead( const char* _File );
-int LineCount( const string s );
-void TextFileWrite( const string& text, const char* _File );
 
-// global project settigs; shared with OpenCL.
-// If you change these a lot, consider moving the include out of precomp.h.
+// global project settings
 #include "common.h"
-
-// low-level: instruction set detection
-#ifdef _MSC_VER
-#define cpuid(info, x) __cpuidex(info, x, 0)
-#else
-#include <cpuid.h>
-inline void cpuid( int info[4], int InfoType ) { __cpuid_count( InfoType, 0, info[0], info[1], info[2], info[3] ); }
-#endif
-class CPUCaps // from https://github.com/Mysticial/FeatureDetector
-{
-public:
-	static inline bool HW_MMX = false, HW_x64 = false, HW_ABM = false, HW_RDRAND = false;
-	static inline bool HW_BMI1 = false, HW_BMI2 = false, HW_ADX = false, HW_PREFETCHWT1 = false;
-	// SIMD: 128-bit
-	static inline bool HW_SSE = false, HW_SSE2 = false, HW_SSE3 = false, HW_SSSE3 = false;
-	static inline bool HW_SSE41 = false, HW_SSE42 = false, HW_SSE4a = false;
-	static inline bool HW_AES = false, HW_SHA = false;
-	// SIMD: 256-bit
-	static inline bool HW_AVX = false, HW_XOP = false, HW_FMA3 = false, HW_FMA4 = false;
-	static inline bool HW_AVX2 = false;
-	// SIMD: 512-bit
-	static inline bool HW_AVX512F = false;    //  AVX512 Foundation
-	static inline bool HW_AVX512CD = false;   //  AVX512 Conflict Detection
-	static inline bool HW_AVX512PF = false;   //  AVX512 Prefetch
-	static inline bool HW_AVX512ER = false;   //  AVX512 Exponential + Reciprocal
-	static inline bool HW_AVX512VL = false;   //  AVX512 Vector Length Extensions
-	static inline bool HW_AVX512BW = false;   //  AVX512 Byte + Word
-	static inline bool HW_AVX512DQ = false;   //  AVX512 Doubleword + Quadword
-	static inline bool HW_AVX512IFMA = false; //  AVX512 Integer 52-bit Fused Multiply-Add
-	static inline bool HW_AVX512VBMI = false; //  AVX512 Vector Byte Manipulation Instructions
-	// constructor
-	CPUCaps()
-	{
-		int info[4];
-		cpuid( info, 0 );
-		int nIds = info[0];
-		cpuid( info, 0x80000000 );
-		unsigned nExIds = info[0];
-		// detect cpu features
-		if (nIds >= 0x00000001)
-		{
-			cpuid( info, 0x00000001 );
-			HW_MMX = (info[3] & ((int)1 << 23)) != 0;
-			HW_SSE = (info[3] & ((int)1 << 25)) != 0;
-			HW_SSE2 = (info[3] & ((int)1 << 26)) != 0;
-			HW_SSE3 = (info[2] & ((int)1 << 0)) != 0;
-			HW_SSSE3 = (info[2] & ((int)1 << 9)) != 0;
-			HW_SSE41 = (info[2] & ((int)1 << 19)) != 0;
-			HW_SSE42 = (info[2] & ((int)1 << 20)) != 0;
-			HW_AES = (info[2] & ((int)1 << 25)) != 0;
-			HW_AVX = (info[2] & ((int)1 << 28)) != 0;
-			HW_FMA3 = (info[2] & ((int)1 << 12)) != 0;
-			HW_RDRAND = (info[2] & ((int)1 << 30)) != 0;
-		}
-		if (nIds >= 0x00000007)
-		{
-			cpuid( info, 0x00000007 );
-			HW_AVX2 = (info[1] & ((int)1 << 5)) != 0;
-			HW_BMI1 = (info[1] & ((int)1 << 3)) != 0;
-			HW_BMI2 = (info[1] & ((int)1 << 8)) != 0;
-			HW_ADX = (info[1] & ((int)1 << 19)) != 0;
-			HW_SHA = (info[1] & ((int)1 << 29)) != 0;
-			HW_PREFETCHWT1 = (info[2] & ((int)1 << 0)) != 0;
-			HW_AVX512F = (info[1] & ((int)1 << 16)) != 0;
-			HW_AVX512CD = (info[1] & ((int)1 << 28)) != 0;
-			HW_AVX512PF = (info[1] & ((int)1 << 26)) != 0;
-			HW_AVX512ER = (info[1] & ((int)1 << 27)) != 0;
-			HW_AVX512VL = (info[1] & ((int)1 << 31)) != 0;
-			HW_AVX512BW = (info[1] & ((int)1 << 30)) != 0;
-			HW_AVX512DQ = (info[1] & ((int)1 << 17)) != 0;
-			HW_AVX512IFMA = (info[1] & ((int)1 << 21)) != 0;
-			HW_AVX512VBMI = (info[2] & ((int)1 << 1)) != 0;
-		}
-		if (nExIds >= 0x80000001)
-		{
-			cpuid( info, 0x80000001 );
-			HW_x64 = (info[3] & ((int)1 << 29)) != 0;
-			HW_ABM = (info[2] & ((int)1 << 5)) != 0;
-			HW_SSE4a = (info[2] & ((int)1 << 6)) != 0;
-			HW_FMA4 = (info[2] & ((int)1 << 16)) != 0;
-			HW_XOP = (info[2] & ((int)1 << 11)) != 0;
-		}
-	}
-};
 
 // helper function for conversion of f32 colors to int
 inline uint RGBF32_to_RGB8( const float4* v )
@@ -282,28 +178,27 @@ inline uint RGBF32_to_RGB8( const float4* v )
 #endif
 }
 
-// application base class
+// application base class; override only what you need
 class TheApp
 {
 public:
-	virtual void Init() = 0;
+	virtual ~TheApp() = default;
+	virtual void Init() {}
 	virtual void Tick( float deltaTime ) = 0;
-	virtual void UI() { uiUpdated = false; }
-	virtual void Shutdown() = 0;
-	virtual void MouseUp( int button ) = 0;
-	virtual void MouseDown( int button ) = 0;
-	virtual void MouseMove( int x, int y ) = 0;
-	virtual void MouseWheel( float y ) = 0;
-	virtual void KeyUp( int key ) = 0;
-	virtual void KeyDown( int key ) = 0;
-	bool uiUpdated;
+	virtual void UI() {}
+	virtual void Shutdown() {}
+	virtual void MouseUp( int button ) {}
+	virtual void MouseDown( int button ) {}
+	virtual void MouseMove( int x, int y ) {}
+	virtual void MouseWheel( float y ) {}
+	virtual void KeyUp( int key ) {}
+	virtual void KeyDown( int key ) {}
 	Surface* screen = 0;
 };
 
 bool IsKeyDown( const uint key );
 
-#include "scene.h"
-#include "camera.h"
-#include "renderer.h"
+// Note: scene.h, camera.h and renderer.h are not included here on purpose:
+// they change often, and everything in this file is precompiled.
 
 // EOF

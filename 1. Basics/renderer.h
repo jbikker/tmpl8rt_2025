@@ -1,30 +1,22 @@
 #pragma once
 
-namespace Tmpl8
-{
+#include "scene.h"
+#include "camera.h"
 
+// The application. TheApp (precomp.h) also offers Init, Shutdown, MouseUp,
+// MouseDown, MouseWheel, KeyUp and KeyDown: override them here when needed.
 class Renderer : public TheApp
 {
 public:
-	// game flow methods
-	void Init();
 	float3 Trace( Ray& ray );
 	void Tick( float deltaTime );
 	void UI();
-	void Shutdown() { /* implement if you want to do things on shutdown */ }
-	// input handling
-	void MouseUp( int button ) { /* implement if you want to detect mouse button presses */ }
-	void MouseDown( int button ) { /* implement if you want to detect mouse button presses */ }
 	void MouseMove( int x, int y ) { mousePos.x = x, mousePos.y = y; }
-	void MouseWheel( float y ) { /* implement if you want to handle the mouse wheel */ }
-	void KeyUp( int key ) { /* implement if you want to handle keys */ }
-	void KeyDown( int key ) { /* implement if you want to handle keys */ }
 	// data members
 	int2 mousePos;
 	Scene scene;
 	Camera camera;
 	bool animating = true;
 	float anim_time = 0;
+	float frameTime = 10; // running average of the render time, in ms
 };
-
-} // namespace Tmpl8

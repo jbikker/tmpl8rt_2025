@@ -1,8 +1,8 @@
 # CMake build for the ray tracing template (Windows and Linux/X11).
 # Windows: open the folder in Visual Studio, or
 #   cmake -B build && cmake --build build --config Release
-# Linux: install glfw and zlib first, e.g. on Ubuntu/Debian:
-#   sudo apt install build-essential cmake libglfw3-dev zlib1g-dev
+# Linux: install glfw first, e.g. on Ubuntu/Debian:
+#   sudo apt install build-essential cmake libglfw3-dev
 #   cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
 # Executables are written to the project folder (e.g. "1. Basics"); run them
 # from there, since assets are loaded from "../assets".
@@ -24,15 +24,13 @@ set( TMPLDIR ${CMAKE_CURRENT_SOURCE_DIR}/template )
 
 add_library( tmpl8_deps INTERFACE )
 target_include_directories( tmpl8_deps INTERFACE
-	${LIBDIR} ${LIBDIR}/imgui ${LIBDIR}/glad ${LIBDIR}/OpenCL/inc )
+	${LIBDIR} ${LIBDIR}/imgui ${LIBDIR}/glad )
 
 if (MSVC)
 	# prebuilt libraries shipped with the template
-	target_include_directories( tmpl8_deps INTERFACE ${LIBDIR}/GLFW/include ${LIBDIR}/zlib )
+	target_include_directories( tmpl8_deps INTERFACE ${LIBDIR}/GLFW/include )
 	target_link_libraries( tmpl8_deps INTERFACE
 		${LIBDIR}/GLFW/lib-vc2022/glfw3.lib
-		${LIBDIR}/zlib/libz-static.lib
-		${LIBDIR}/OpenCL/lib/OpenCL.lib
 		opengl32 winmm advapi32 user32 gdi32 shell32 )
 	# the prebuilt libs use the release DLL runtime
 	target_link_options( tmpl8_deps INTERFACE
@@ -52,14 +50,8 @@ else()
 		endif()
 		target_link_libraries( tmpl8_deps INTERFACE PkgConfig::GLFW3 )
 	endif()
-	find_package( ZLIB REQUIRED )
 	find_package( Threads REQUIRED )
-	target_link_libraries( tmpl8_deps INTERFACE ZLIB::ZLIB Threads::Threads ${CMAKE_DL_LIBS} )
-	# OpenCL is optional on Linux; the template itself does not call it
-	find_package( OpenCL QUIET )
-	if (OpenCL_FOUND)
-		target_link_libraries( tmpl8_deps INTERFACE OpenCL::OpenCL )
-	endif()
+	target_link_libraries( tmpl8_deps INTERFACE Threads::Threads ${CMAKE_DL_LIBS} )
 endif()
 
 find_package( OpenMP )
@@ -82,14 +74,17 @@ endif()
 
 # --- template projects --------------------------------------------------------
 
-# the template's copy of imgui includes precomp.h, so it is built per project
-set( TMPL_SOURCES
+# imgui is compiled once, without the template's precompiled header
+add_library( imgui STATIC
 	${LIBDIR}/imgui/imgui.cpp
 	${LIBDIR}/imgui/imgui_draw.cpp
 	${LIBDIR}/imgui/imgui_tables.cpp
 	${LIBDIR}/imgui/imgui_widgets.cpp
 	${LIBDIR}/imgui/imgui_impl_glfw.cpp
-	${LIBDIR}/imgui/imgui_impl_opengl3.cpp
+	${LIBDIR}/imgui/imgui_impl_opengl3.cpp )
+target_link_libraries( imgui PUBLIC tmpl8_deps PRIVATE tmpl8_flags )
+
+set( TMPL_SOURCES
 	${TMPLDIR}/template.cpp
 	${TMPLDIR}/opengl.cpp
 	${TMPLDIR}/surface.cpp
@@ -100,7 +95,7 @@ function( add_template_project NAME DIR )
 	file( GLOB PROJ_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${DIR}/*.cpp" )
 	add_executable( ${NAME} ${TMPL_SOURCES} ${PROJ_SOURCES} )
 	target_include_directories( ${NAME} PRIVATE ${TMPLDIR} "${CMAKE_CURRENT_SOURCE_DIR}/${DIR}" )
-	target_link_libraries( ${NAME} PRIVATE tmpl8_deps tmpl8_flags )
+	target_link_libraries( ${NAME} PRIVATE imgui tmpl8_deps tmpl8_flags )
 	target_precompile_headers( ${NAME} PRIVATE ${TMPLDIR}/precomp.h )
 	set( OUTDIR "${CMAKE_CURRENT_SOURCE_DIR}/${DIR}" )
 	set_target_properties( ${NAME} PROPERTIES
