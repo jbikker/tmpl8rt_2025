@@ -15,15 +15,11 @@
 // - Has some high-frequency details - for filtering
 // -----------------------------------------------------------
 
-#define PLANE_X(o,i) {t=-(ray.O.x+o)*ray.rD.x;if(t<ray.t&&t>0)ray.t=t,ray.objIdx=i;}
-#define PLANE_Y(o,i) {t=-(ray.O.y+o)*ray.rD.y;if(t<ray.t&&t>0)ray.t=t,ray.objIdx=i;}
-#define PLANE_Z(o,i) {t=-(ray.O.z+o)*ray.rD.z;if(t<ray.t&&t>0)ray.t=t,ray.objIdx=i;}
-
 class alignas(64) Ray
 {
 public:
 	Ray() = default;
-	Ray( const float3 origin, const float3 direction, const float distance = 1e34f, const int idx = -1 )
+	Ray( const float3 origin, const float3 direction, const float distance = LARGE_FLOAT, const int idx = -1 )
 	{
 		O = origin, D = direction, t = distance;
 		// calculate reciprocal ray direction for triangles and AABBs
@@ -33,7 +29,7 @@ public:
 	float3 IntersectionPoint() const { return O + t * D; }
 	// ray data
 	float3 O, D, rD;
-	float t = 1e34f;
+	float t = LARGE_FLOAT;
 	int objIdx = -1;
 };
 
@@ -51,9 +47,9 @@ public:
 	}
 	void Intersect( Ray& ray ) const
 	{
-		float3 oc = ray.O - this->pos;
+		float3 oc = ray.O - pos;
 		float b = dot( oc, ray.D );
-		float c = dot( oc, oc ) - this->r2;
+		float c = dot( oc, oc ) - r2;
 		float t, d = b * b - c;
 		if (d <= 0) return;
 		d = sqrtf( d ), t = -b - d;
@@ -69,9 +65,9 @@ public:
 	}
 	bool IsOccluded( const Ray& ray ) const
 	{
-		float3 oc = ray.O - this->pos;
+		float3 oc = ray.O - pos;
 		float b = dot( oc, ray.D );
-		float c = dot( oc, oc ) - this->r2;
+		float c = dot( oc, oc ) - r2;
 		float t, d = b * b - c;
 		if (d <= 0) return false;
 		d = sqrtf( d ), t = -b - d;
@@ -80,7 +76,7 @@ public:
 	}
 	float3 GetNormal( const float3 I ) const
 	{
-		return (I - this->pos) * invr;
+		return (I - pos) * invr;
 	}
 	float3 GetAlbedo( const float3 I ) const
 	{
@@ -94,7 +90,8 @@ public:
 // -----------------------------------------------------------
 // Plane primitive
 // Basic infinite plane, defined by a normal and a distance
-// from the origin (in the direction of the normal).
+// from the origin (in the direction of the normal). Optionally
+// textured; the texture mapping is specific to the room walls.
 // -----------------------------------------------------------
 class Plane
 {
@@ -103,7 +100,7 @@ public:
 	Plane( int idx, float3 normal, float dist ) : N( normal ), d( dist ), objIdx( idx ) {}
 	void Intersect( Ray& ray ) const
 	{
-		float t = -(dot( ray.O, this->N ) + this->d) / (dot( ray.D, this->N ));
+		float t = -(dot( ray.O, N ) + d) / (dot( ray.D, N ));
 		if (t < ray.t && t > 0) ray.t = t, ray.objIdx = objIdx;
 	}
 	float3 GetNormal( const float3 I ) const
@@ -114,53 +111,39 @@ public:
 	{
 		if (N.y == 1)
 		{
-			// floor albedo: checkerboard
-			int ix = (int)(I.x * 2 + 96.01f);
-			int iz = (int)(I.z * 2 + 96.01f);
-			// add deliberate aliasing to two tile
+			// floor: checkerboard with tiles of 0.5 x 0.5. Adding 96 keeps the
+			// coordinates positive, so that (int) does not produce a double tile
+			// around 0; the extra 0.01 keeps tile edges off whole numbers.
+			int ix = (int)(I.x * 2 + 96.01f), iz = (int)(I.z * 2 + 96.01f);
+			// two tiles get a much finer checkerboard: deliberate aliasing, for filtering
 			if (ix == 98 && iz == 98) ix = (int)(I.x * 32.01f), iz = (int)(I.z * 32.01f);
 			if (ix == 94 && iz == 98) ix = (int)(I.x * 64.01f), iz = (int)(I.z * 64.01f);
 			return float3( ((ix + iz) & 1) ? 1 : 0.3f );
 		}
-		else if (N.z == -1)
-		{
-			// back wall: logo
-			static Surface logo( "../assets/logo.png" );
-			int ix = (int)((I.x + 4) * (128.0f / 8)), iy = (int)((2 - I.y) * (64.0f / 3));
-			uint p = logo.pixels[(ix & 127) + (iy & 63) * 128];
-			uint3 i3( (p >> 16) & 255, (p >> 8) & 255, p & 255 );
-			return float3( i3 ) * (1.0f / 255.0f);
+		if (!texture) return float3( 0.93f );
+		// textured walls; v runs from the ceiling (y = 2) down to the floor (y = -1)
+		const float v = (2 - I.y) * (1.0f / 3);
+		if (N.z == -1) return Texel( (I.x + 4) * (1.0f / 8), v ); // back wall: u from x = -4..4
+		return Texel( (I.z - 4) * (1.0f / 7), v ); // side walls: u from z = -3..4
 		}
-		else if (N.x == 1)
+	// nearest texel at (u, v), repeating; texture sizes must be powers of 2
+	float3 Texel( const float u, const float v ) const
 		{
-			// left wall: red
-			static Surface red( "../assets/red.png" );
-			int ix = (int)((I.z - 4) * (512.0f / 7)), iy = (int)((2 - I.y) * (512.0f / 3));
-			uint p = red.pixels[(ix & 511) + (iy & 511) * 512];
-			uint3 i3( (p >> 16) & 255, (p >> 8) & 255, p & 255 );
-			return float3( i3 ) * (1.0f / 255.0f);
-		}
-		else if (N.x == -1)
-		{
-			// right wall: blue
-			static Surface blue( "../assets/blue.png" );
-			int ix = (int)((I.z - 4) * (512.0f / 7)), iy = (int)((2 - I.y) * (512.0f / 3));
-			uint p = blue.pixels[(ix & 511) + (iy & 511) * 512];
-			uint3 i3( (p >> 16) & 255, (p >> 8) & 255, p & 255 );
-			return float3( i3 ) * (1.0f / 255.0f);
-		}
-		return float3( 0.93f );
+		const int x = (int)(u * texture->width) & (texture->width - 1);
+		const int y = (int)(v * texture->height) & (texture->height - 1);
+		const uint p = texture->pixels[x + y * texture->width];
+		return float3( (float)((p >> 16) & 255), (float)((p >> 8) & 255), (float)(p & 255) ) * (1.0f / 255);
 	}
 	float3 N;
 	float d;
 	int objIdx = -1;
+	const Surface* texture = 0;
 };
 
 // -----------------------------------------------------------
 // Cube primitive
-// Oriented cube. Unsure if this will also work for rays that
-// start inside it; maybe not the best candidate for testing
-// dielectrics.
+// Oriented cube. Rays may start inside it, so this is a good
+// candidate for glass.
 // -----------------------------------------------------------
 class Cube
 {
@@ -171,14 +154,14 @@ public:
 		objIdx = idx;
 		b[0] = float4( pos - 0.5f * size, 1 );
 		b[1] = float4( pos + 0.5f * size, 1 );
-		M = transform, invM = transform.FastInvertedTransformNoScale();
+		T = transform, invT = transform.FastInvertedTransformNoScale();
 	}
 	void Intersect( Ray& ray ) const
 	{
 		// 'rotate' the cube by transforming the ray into object space
 		// using the inverse of the cube transform.
-		float3 O = TransformPosition( ray.O, invM );
-		float3 D = TransformVector( ray.D, invM );
+		float3 O = TransformPosition( ray.O, invT );
+		float3 D = TransformVector( ray.D, invT );
 		float rDx = 1 / D.x, rDy = 1 / D.y, rDz = 1 / D.z;
 		int signx = D.x < 0, signy = D.y < 0, signz = D.z < 0;
 		float tmin = (b[signx].x - O.x) * rDx;
@@ -202,20 +185,22 @@ public:
 	}
 	bool IsOccluded( const Ray& ray ) const
 	{
-		float3 O = TransformPosition( ray.O, invM );
-		float3 D = TransformVector( ray.D, invM );
+		float3 O = TransformPosition( ray.O, invT );
+		float3 D = TransformVector( ray.D, invT );
 		float rDx = 1 / D.x, rDy = 1 / D.y, rDz = 1 / D.z;
 		float t1 = (b[0].x - O.x) * rDx, t2 = (b[1].x - O.x) * rDx;
 		float t3 = (b[0].y - O.y) * rDy, t4 = (b[1].y - O.y) * rDy;
 		float t5 = (b[0].z - O.z) * rDz, t6 = (b[1].z - O.z) * rDz;
 		float tmin = max( max( min( t1, t2 ), min( t3, t4 ) ), min( t5, t6 ) );
 		float tmax = min( min( max( t1, t2 ), max( t3, t4 ) ), max( t5, t6 ) );
-		return tmax > 0 && tmin < tmax && tmin < ray.t;
+		if (tmin > tmax || tmax <= 0) return false;
+		const float t = tmin > 0 ? tmin : tmax; // for a ray that starts inside: the exit
+		return t < ray.t;
 	}
 	float3 GetNormal( const float3 I ) const
 	{
 		// transform intersection point to object space
-		float3 objI = TransformPosition( I, invM );
+		float3 objI = TransformPosition( I, invT );
 		// determine normal in object space
 		float3 N = float3( -1, 0, 0 );
 		float d0 = fabs( objI.x - b[0].x ), d1 = fabs( objI.x - b[1].x );
@@ -228,14 +213,14 @@ public:
 		if (d4 < minDist) minDist = d4, N = float3( 0, 0, -1 );
 		if (d5 < minDist) minDist = d5, N = float3( 0, 0, 1 );
 		// return normal in world space
-		return TransformVector( N, M );
+		return TransformVector( N, T );
 	}
 	float3 GetAlbedo( const float3 I ) const
 	{
 		return float3( 1, 1, 1 );
 	}
 	float3 b[2];
-	mat4 M, invM;
+	mat4 T, invT;
 	int objIdx = -1;
 };
 
@@ -431,79 +416,84 @@ private:
 // For this hit (distance, obj id), we can query the normal and
 // albedo.
 // To add a primitive, update all of these, which select by objIdx:
-// - the constructor (give it a unique objIdx) and the data members
+// - the ObjIdx enum, the constructor and the data members
 // - FindNearest, and IsOccluded if it should cast shadows
-// - GetNormal and GetAlbedo; note that planes are handled with
-//   index arithmetic (objIdx 4..9), so keep those indices intact
+// - GetNormal and GetAlbedo; note that the walls are found with
+//   index arithmetic (LEFT_WALL..BACK_WALL), so keep them together
 // - GetReflectivity, GetRefractivity and GetAbsorption
 // -----------------------------------------------------------
 class Scene
 {
 public:
+	// object indices, as stored in Ray::objIdx
+	enum ObjIdx
+	{
+		LIGHT = 0, BALL, CORNERS, CUBE,
+		LEFT_WALL, RIGHT_WALL, FLOOR, CEILING, FRONT_WALL, BACK_WALL,
+		TORUS
+	};
 	Scene()
 	{
-		// we store all primitives in one continuous buffer
-		quad = Quad( 0, 1 );									// 0: light source
-		sphere = Sphere( 1, float3( 0 ), 0.6f );				// 1: bouncing ball
-		sphere2 = Sphere( 2, float3( 0, 2.5f, -3.07f ), 8 );	// 2: rounded corners
-		cube = Cube( 3, float3( 0 ), float3( 1.15f ) );			// 3: cube
-		plane[0] = Plane( 4, float3( 1, 0, 0 ), 3 );			// 4: left wall
-		plane[1] = Plane( 5, float3( -1, 0, 0 ), 2.99f );		// 5: right wall
-		plane[2] = Plane( 6, float3( 0, 1, 0 ), 1 );			// 6: floor
-		plane[3] = Plane( 7, float3( 0, -1, 0 ), 2 );			// 7: ceiling
-		plane[4] = Plane( 8, float3( 0, 0, 1 ), 3 );			// 8: front wall
-		plane[5] = Plane( 9, float3( 0, 0, -1 ), 3.99f );		// 9: back wall
-		torus = Torus( 10, 0.8f, 0.25f );						// 10: torus
+		light = Quad( LIGHT, 1 );
+		ball = Sphere( BALL, float3( 0 ), 0.6f );
+		corners = Sphere( CORNERS, float3( 0, 2.5f, -3.07f ), 8 ); // seen from the inside
+		cube = Cube( CUBE, float3( 0 ), float3( 1.15f ) );
+		plane[0] = Plane( LEFT_WALL, float3( 1, 0, 0 ), 3 );
+		plane[1] = Plane( RIGHT_WALL, float3( -1, 0, 0 ), 2.99f );
+		plane[2] = Plane( FLOOR, float3( 0, 1, 0 ), 1 );
+		plane[3] = Plane( CEILING, float3( 0, -1, 0 ), 2 );
+		plane[4] = Plane( FRONT_WALL, float3( 0, 0, 1 ), 3 );
+		plane[5] = Plane( BACK_WALL, float3( 0, 0, -1 ), 3.99f );
+		plane[0].texture = &red, plane[1].texture = &blue, plane[5].texture = &logo;
+		torus = Torus( TORUS, 0.8f, 0.25f );
 		torus.T = mat4::Translate( -0.25f, 0, 2 ) * mat4::RotateX( PI / 4 );
 		torus.invT = torus.T.Inverted();
 		SetTime( 0 );
 	}
+	Scene( const Scene& ) = delete; // owns its textures
 	void SetTime( float t )
 	{
-		// default time for the scene is simply 0. Updating/ the time per frame
+		// default time for the scene is simply 0. Updating the time per frame
 		// enables animation. Updating it per ray can be used for motion blur.
 		animTime = t;
 		// light source animation: swing
 		mat4 M1base = mat4::Translate( float3( 0, 2.6f, 2 ) );
 		mat4 M1 = M1base * mat4::RotateZ( sinf( animTime * 0.6f ) * 0.1f ) * mat4::Translate( float3( 0, -0.9f, 0 ) );
-		quad.T = M1, quad.invT = M1.FastInvertedTransformNoScale();
+		light.T = M1, light.invT = M1.FastInvertedTransformNoScale();
 		// cube animation: spin
 		mat4 M2base = mat4::RotateX( PI / 4 ) * mat4::RotateZ( PI / 4 );
 		mat4 M2 = mat4::Translate( float3( 1.8f, 0, 2.5f ) ) * mat4::RotateY( animTime * 0.5f ) * M2base;
-		cube.M = M2, cube.invM = M2.FastInvertedTransformNoScale();
-		// sphere animation: bounce
+		cube.T = M2, cube.invT = M2.FastInvertedTransformNoScale();
+		// ball animation: bounce
 		float tm = 1 - sqrf( fmodf( animTime, 2.0f ) - 1 );
-		sphere.pos = float3( -1.8f, -0.4f + tm, 1 );
+		ball.pos = float3( -1.8f, -0.4f + tm, 1 );
 	}
 	float3 GetLightPos() const
 	{
-		// light point position is the middle of the swinging quad
-		float3 corner1 = TransformPosition( float3( -0.5f, 0, -0.5f ), quad.T );
-		float3 corner2 = TransformPosition( float3( 0.5f, 0, 0.5f ), quad.T );
-		return (corner1 + corner2) * 0.5f - float3( 0, 0.01f, 0 );
+		// point light position: the centre of the swinging quad, just below it
+		return TransformPosition( float3( 0 ), light.T ) - float3( 0, 0.01f, 0 );
 	}
 	float3 RandomPointOnLight( const float r0, const float r1 ) const
 	{
 		// get a random position on the swinging quad
-		const float size = quad.size;
-		float3 corner1 = TransformPosition( float3( -size, 0, -size ), quad.T );
-		float3 corner2 = TransformPosition( float3( size, 0, -size ), quad.T );
-		float3 corner3 = TransformPosition( float3( -size, 0, size ), quad.T );
+		const float size = light.size;
+		float3 corner1 = TransformPosition( float3( -size, 0, -size ), light.T );
+		float3 corner2 = TransformPosition( float3( size, 0, -size ), light.T );
+		float3 corner3 = TransformPosition( float3( -size, 0, size ), light.T );
 		return corner1 + r0 * (corner2 - corner1) + r1 * (corner3 - corner1);
 	}
 	float3 RandomPointOnLight( uint& seed ) const
 	{
 		return RandomPointOnLight( RandomFloat( seed ), RandomFloat( seed ) );
 	}
-	void GetLightQuad( float3& v0, float3& v1, float3& v2, float3& v3, const uint idx = 0 )
+	void GetLightQuad( float3& v0, float3& v1, float3& v2, float3& v3 ) const
 	{
 		// return the four corners of the swinging quad, clockwise, for solid angle sampling
-		const Quad& q = quad;
-		const float size = q.size;
-		v0 = TransformPosition( float3( -size, 0, size ), q.T );
-		v1 = TransformPosition( float3( size, 0, size ), q.T );
-		v2 = TransformPosition( float3( size, 0, -size ), q.T );
-		v3 = TransformPosition( float3( -size, 0, -size ), q.T );
+		const float size = light.size;
+		v0 = TransformPosition( float3( -size, 0, size ), light.T );
+		v1 = TransformPosition( float3( size, 0, size ), light.T );
+		v2 = TransformPosition( float3( size, 0, -size ), light.T );
+		v3 = TransformPosition( float3( -size, 0, -size ), light.T );
 	}
 	float3 GetLightColor() const
 	{
@@ -511,36 +501,44 @@ public:
 	}
 	float3 GetAreaLightColor() const
 	{
-		return quad.GetAlbedo( float3( 0 ) );
+		return light.GetAlbedo( float3( 0 ) );
 	}
 	float GetLightArea() const
 	{
-		return sqrf( quad.size * 2 );
+		return sqrf( light.size * 2 );
 	}
 	constexpr float GetLightCount() const
 	{
 		return 1;
 	}
+	void IntersectWalls( Ray& ray, const int axis ) const
+	{
+		// shortcut for the axis-aligned room walls: of the two walls on an axis,
+		// only the one the ray moves towards can be hit. This assumes that the
+		// ray starts inside the room. plane[2 * axis] faces +axis, plane[2 * axis + 1]
+		// faces -axis; for these planes, dot( O, N ) + d = 0 simplifies to one axis.
+		const Plane& p = plane[2 * axis + (ray.D[axis] < 0 ? 0 : 1)];
+		const float t = -(ray.O[axis] + p.d * p.N[axis]) * ray.rD[axis];
+		if (t < ray.t && t > 0) ray.t = t, ray.objIdx = p.objIdx;
+	}
 	void FindNearest( Ray& ray ) const
 	{
-		// room walls - ugly shortcut for more speed
-		float t = 0;
-		if (ray.D.x < 0) PLANE_X( 3, 4 ) else PLANE_X( -2.99f, 5 );
-		if (ray.D.y < 0) PLANE_Y( 1, 6 ) else PLANE_Y( -2, 7 );
-		if (ray.D.z < 0) PLANE_Z( 3, 8 ) else PLANE_Z( -3.99f, 9 );
-		quad.Intersect( ray );
-		sphere.Intersect( ray );
-		sphere2.Intersect( ray );
+		IntersectWalls( ray, 0 );
+		IntersectWalls( ray, 1 );
+		IntersectWalls( ray, 2 );
+		light.Intersect( ray );
+		ball.Intersect( ray );
+		corners.Intersect( ray );
 		cube.Intersect( ray );
 		torus.Intersect( ray );
 	}
 	bool IsOccluded( const Ray& ray ) const
 	{
 		if (cube.IsOccluded( ray )) return true;
-		if (sphere.IsOccluded( ray )) return true;
-		if (quad.IsOccluded( ray )) return true;
+		if (ball.IsOccluded( ray )) return true;
+		if (light.IsOccluded( ray )) return true;
 		if (torus.IsOccluded( ray )) return true;
-		return false; // skip planes and rounded corners
+		return false; // skip the walls and the rounded corners
 	}
 	float3 GetNormal( const int objIdx, const float3 I ) const
 	{
@@ -548,55 +546,48 @@ public:
 		// this way we prevent calculating it multiple times.
 		// The normal is the geometric outward normal; it is not flipped
 		// towards the ray. Note that the room is seen from the inside of
-		// the 'rounded corners' sphere (objIdx 2).
+		// the 'rounded corners' sphere.
 		if (objIdx == -1) return float3( 0 ); // or perhaps we should just crash
-		float3 N;
-		if (objIdx == 0) N = quad.GetNormal( I );
-		else if (objIdx == 1) N = sphere.GetNormal( I );
-		else if (objIdx == 2) N = sphere2.GetNormal( I );
-		else if (objIdx == 3) N = cube.GetNormal( I );
-		else if (objIdx == 10) N = torus.GetNormal( I );
-		else
-		{
-			// faster to handle the 6 planes without a call to GetNormal
-			N = float3( 0 );
-			N[(objIdx - 4) / 2] = 1 - 2 * (float)(objIdx & 1);
-		}
-		return N;
+		if (objIdx == LIGHT) return light.GetNormal( I );
+		if (objIdx == BALL) return ball.GetNormal( I );
+		if (objIdx == CORNERS) return corners.GetNormal( I );
+		if (objIdx == CUBE) return cube.GetNormal( I );
+		if (objIdx == TORUS) return torus.GetNormal( I );
+		return plane[objIdx - LEFT_WALL].N; // walls
 	}
 	float3 GetAlbedo( int objIdx, float3 I ) const
 	{
 		if (objIdx == -1) return float3( 0 ); // or perhaps we should just crash
-		if (objIdx == 0) return quad.GetAlbedo( I );
-		if (objIdx == 1) return sphere.GetAlbedo( I );
-		if (objIdx == 2) return sphere2.GetAlbedo( I );
-		if (objIdx == 3) return cube.GetAlbedo( I );
-		if (objIdx == 10) return torus.GetAlbedo( I );
-		return plane[objIdx - 4].GetAlbedo( I );
-		// once we have triangle support, we should pass objIdx and the bary-
-		// centric coordinates of the hit, instead of the intersection location.
+		if (objIdx == LIGHT) return light.GetAlbedo( I );
+		if (objIdx == BALL) return ball.GetAlbedo( I );
+		if (objIdx == CORNERS) return corners.GetAlbedo( I );
+		if (objIdx == CUBE) return cube.GetAlbedo( I );
+		if (objIdx == TORUS) return torus.GetAlbedo( I );
+		return plane[objIdx - LEFT_WALL].GetAlbedo( I ); // walls
 	}
-	float GetReflectivity( int objIdx, float3 I ) const
+	float GetReflectivity( int objIdx ) const
 	{
-		if (objIdx == 1 /* ball */) return 1;
-		if (objIdx == 6 /* floor */) return 0.3f;
+		if (objIdx == BALL) return 1;
+		if (objIdx == FLOOR) return 0.3f;
 		return 0;
 	}
-	float GetRefractivity( int objIdx, float3 I ) const
+	float GetRefractivity( int objIdx ) const
 	{
-		return (objIdx == 3 || objIdx == 10) ? 1.0f : 0.0f;
+		return (objIdx == CUBE || objIdx == TORUS) ? 1.0f : 0.0f;
 	}
-	float3 GetAbsorption( int objIdx )
+	float3 GetAbsorption( int objIdx ) const
 	{
-		return objIdx == 3 ? float3( 0.5f, 0, 0.5f ) : float3( 0 );
+		return objIdx == CUBE ? float3( 0.5f, 0, 0.5f ) : float3( 0 );
 	}
+	// textures for the walls
+	Surface logo{ "../assets/logo.png" }, red{ "../assets/red.png" }, blue{ "../assets/blue.png" };
+	// scene data
 	alignas(64) // start a new cacheline here
 		float animTime = 0;
-	Quad quad, dummyQuad1, dummyQuad2, dummyQuad3;
-	Sphere sphere;
-	Sphere sphere2;
+	Quad light;
+	Sphere ball;
+	Sphere corners;
 	Cube cube;
 	Plane plane[6];
 	Torus torus;
 };
-

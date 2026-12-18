@@ -1,8 +1,5 @@
 #pragma once
 
-#include "scene.h"
-#include "camera.h"
-
 // The application. TheApp (precomp.h) also offers Init, Shutdown, MouseUp,
 // MouseDown, MouseWheel, KeyUp and KeyDown: override them here when needed.
 class Renderer : public TheApp

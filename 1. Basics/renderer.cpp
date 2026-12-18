@@ -1,4 +1,6 @@
 #include "precomp.h"
+#include "scene.h"
+#include "camera.h"
 #include "renderer.h"
 
 // -----------------------------------------------------------

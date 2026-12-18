@@ -1,1 +1,1 @@
-Obtained June 19, 2024.
+GLFW 3.5.1, glfw-3.5.1.bin.WIN64.zip from github.com/glfw/glfw/releases, obtained December 18, 2026.

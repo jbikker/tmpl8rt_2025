@@ -8,6 +8,8 @@
 #pragma comment( linker, "/subsystem:windows /ENTRY:mainCRTStartup" )
 #endif
 
+#include "scene.h"
+#include "camera.h"
 #include "renderer.h"
 
 // Enable usage of dedicated GPUs in notebooks
