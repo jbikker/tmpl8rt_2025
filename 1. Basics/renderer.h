@@ -21,7 +21,6 @@ public:
 	void KeyDown( int key ) { /* implement if you want to handle keys */ }
 	// data members
 	int2 mousePos;
-	float4* accumulator;
 	Scene scene;
 	Camera camera;
 	bool animating = true;

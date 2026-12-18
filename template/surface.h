@@ -1,6 +1,6 @@
-// Template, 2024 IGAD Edition
+// Template, 2026 IGAD Edition
 // Get the latest version from: https://github.com/jbikker/tmpl8
-// IGAD/NHTV/BUAS/UU - Jacco Bikker - 2006-2024
+// IGAD/NHTV/BUAS/UU - Jacco Bikker - 2006-2026
 
 #pragma once
 
@@ -76,20 +76,6 @@ public:
 	static inline char font[51][5][6];
 	static inline int transl[256];
 	static inline bool fontInitialized = false;
-};
-
-// 8-bit (paletized) surface container
-class Surface8
-{
-public:
-	Surface8( int w, int h )
-	{
-		pixels = new unsigned char[w * h];
-		pal = new unsigned int[256];
-	}
-	unsigned char* pixels;
-	unsigned int* pal;
-	int width, height;
 };
 
 }

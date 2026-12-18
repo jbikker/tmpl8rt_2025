@@ -1,13 +1,20 @@
-// Template, 2024 IGAD Edition
+// Template, 2026 IGAD Edition
 // Get the latest version from: https://github.com/jbikker/tmpl8
-// IGAD/NHTV/BUAS/UU - Jacco Bikker - 2006-2024
+// IGAD/NHTV/BUAS/UU - Jacco Bikker - 2006-2026
 
 // A precompiled header speeds up compilation by precompiling stable code.
 // The content in this file is source code that you will likely not change
 // for your project. More info:
 // www.codeproject.com/Articles/1188975/How-to-Optimize-Compilation-Times-with-Precompil
 
+#pragma once
+
 // common C++ headers
+#include <cstdio>				// printf, FILE
+#include <cstdarg>				// va_list
+#include <cstdlib>				// malloc, aligned_alloc, exit
+#include <cstring>				// memset, strlen
+#include <sys/stat.h>			// stat, for FileIsNewer
 #include <chrono>				// timing: struct Timer depends on this
 #include <fstream>				// file i/o
 #include <vector>				// standard template library std::vector
@@ -57,7 +64,6 @@ using namespace std;
 
 // template headers
 #include "surface.h"
-#include "sprite.h"
 
 // namespaces
 using namespace Tmpl8;
@@ -65,6 +71,7 @@ using namespace Tmpl8;
 // clang-format off
 
 // windows.h: disable a few things to speed up compilation.
+#ifdef _WIN32
 #define NOMINMAX
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -107,6 +114,7 @@ using namespace Tmpl8;
 #define NOMCX
 #define NOIME
 #include "windows.h"
+#endif
 
 // cross-platform directory access
 #ifdef _MSC_VER
@@ -124,11 +132,13 @@ using namespace Tmpl8;
 
 // GLFW
 #define GLFW_USE_CHDIR 0
-#define GLFW_EXPOSE_NATIVE_WIN32
-#define GLFW_EXPOSE_NATIVE_WGL
 #include <glad.h>
 #include <GLFW/glfw3.h>
+#ifdef _WIN32
+#define GLFW_EXPOSE_NATIVE_WIN32
+#define GLFW_EXPOSE_NATIVE_WGL
 #include <GLFW/glfw3native.h>
+#endif
 
 // zlib
 #include "zlib.h"
@@ -170,11 +180,11 @@ void TextFileWrite( const string& text, const char* _File );
 #include "common.h"
 
 // low-level: instruction set detection
-#ifdef _WIN32
+#ifdef _MSC_VER
 #define cpuid(info, x) __cpuidex(info, x, 0)
 #else
 #include <cpuid.h>
-void cpuid( int info[4], int InfoType ) { __cpuid_count( InfoType, 0, info[0], info[1], info[2], info[3] ); }
+inline void cpuid( int info[4], int InfoType ) { __cpuid_count( InfoType, 0, info[0], info[1], info[2], info[3] ); }
 #endif
 class CPUCaps // from https://github.com/Mysticial/FeatureDetector
 {

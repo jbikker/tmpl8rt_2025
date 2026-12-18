@@ -21,7 +21,7 @@
 
 namespace Tmpl8 {
 
-__declspec(align(64)) class Ray
+class alignas(64) Ray
 {
 public:
 	Ray() = default;
@@ -37,7 +37,6 @@ public:
 	float3 O, D, rD;
 	float t = 1e34f;
 	int objIdx = -1;
-	bool inside = false; // true when in medium
 };
 
 // -----------------------------------------------------------
@@ -309,7 +308,7 @@ class Torus
 {
 public:
 	Torus() = default;
-	Torus::Torus( int idx, float a, float b ) : objIdx( idx )
+	Torus( int idx, float a, float b ) : objIdx( idx )
 	{
 		rc2 = a * a, rt2 = b * b;
 		T = invT = mat4::Identity();
@@ -459,7 +458,7 @@ public:
 		float3 N = normalize( L * (dot( L, L ) - rt2 - rc2 * float3( 1, 1, -1 )) );
 		return TransformVector( N, T );
 	}
-	float3 Torus::GetAlbedo( const float3 I ) const
+	float3 GetAlbedo( const float3 I ) const
 	{
 		return float3( 1 ); // material.albedo;
 	}
@@ -646,7 +645,7 @@ public:
 	{
 		return objIdx == 3 ? float3( 0.5f, 0, 0.5f ) : float3( 0 );
 	}
-	__declspec(align(64)) // start a new cacheline here
+	alignas(64) // start a new cacheline here
 		float animTime = 0;
 	Quad quad, dummyQuad1, dummyQuad2, dummyQuad3;
 	Sphere sphere;

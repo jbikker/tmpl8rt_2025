@@ -1,6 +1,6 @@
-// Template, 2024 IGAD Edition
+// Template, 2026 IGAD Edition
 // Get the latest version from: https://github.com/jbikker/tmpl8
-// IGAD/NHTV/BUAS/UU - Jacco Bikker - 2006-2024
+// IGAD/NHTV/BUAS/UU - Jacco Bikker - 2006-2026
 
 // In this file: implementation of various functions of the template
 // math library defined in tmpl8math.h.
@@ -225,15 +225,18 @@ float3 TransformVector( const float3& a, const mat4& M )
 // Fast matrix-vector multiplication using SSE
 float3 TransformPosition_SSE( const __m128& a, const mat4& M )
 {
-	__m128 a4 = a;
-	a4.m128_f32[3] = 1;
+	alignas(16) float f[4];
+	_mm_store_ps( f, a );
+	f[3] = 1;
+	__m128 a4 = _mm_load_ps( f );
 	__m128 v0 = _mm_mul_ps( a4, _mm_load_ps( &M.cell[0] ) );
 	__m128 v1 = _mm_mul_ps( a4, _mm_load_ps( &M.cell[4] ) );
 	__m128 v2 = _mm_mul_ps( a4, _mm_load_ps( &M.cell[8] ) );
 	__m128 v3 = _mm_mul_ps( a4, _mm_load_ps( &M.cell[12] ) );
 	_MM_TRANSPOSE4_PS( v0, v1, v2, v3 );
 	__m128 v = _mm_add_ps( _mm_add_ps( v0, v1 ), _mm_add_ps( v2, v3 ) );
-	return float3( v.m128_f32[0], v.m128_f32[1], v.m128_f32[2] );
+	_mm_store_ps( f, v );
+	return float3( f[0], f[1], f[2] );
 }
 float3 TransformVector_SSE( const __m128& a, const mat4& M )
 {
@@ -243,7 +246,9 @@ float3 TransformVector_SSE( const __m128& a, const mat4& M )
 	__m128 v3 = _mm_mul_ps( a, _mm_load_ps( &M.cell[12] ) );
 	_MM_TRANSPOSE4_PS( v0, v1, v2, v3 );
 	__m128 v = _mm_add_ps( _mm_add_ps( v0, v1 ), v2 );
-	return float3( v.m128_f32[0], v.m128_f32[1], v.m128_f32[2] );
+	alignas(16) float f[4];
+	_mm_store_ps( f, v );
+	return float3( f[0], f[1], f[2] );
 }
 
 // 16-bit floats

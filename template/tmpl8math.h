@@ -1,6 +1,6 @@
-// Template, 2024 IGAD Edition
+// Template, 2026 IGAD Edition
 // Get the latest version from: https://github.com/jbikker/tmpl8
-// IGAD/NHTV/BUAS/UU - Jacco Bikker - 2006-2024
+// IGAD/NHTV/BUAS/UU - Jacco Bikker - 2006-2026
 
 // These math classes have been battle-tested in the Lighthouse 2 real-time
 // path tracing framework, as well as numerous other math-heavy projects, see
@@ -112,7 +112,6 @@ struct float3
 	float3( const int4 a ) : x( (float)a.x ), y( (float)a.y ), z( (float)a.z ) {}
 	float2 xy() { return float2( x, y ); }
 	float2 yz() { return float2( y, z ); }
-	float halfArea() { return x < -1e30f ? 0 : (x * y + y * z + z * x); } // for SAH calculations
 	union { struct { float x, y, z; }; float cell[3]; };
 	float& operator [] ( const int n ) { return cell[n]; }
 	const float& operator [] ( const int n ) const { return cell[n]; }
@@ -543,8 +542,6 @@ inline int2 abs( const int2& v ) { return make_int2( abs( v.x ), abs( v.y ) ); }
 inline int3 abs( const int3& v ) { return make_int3( abs( v.x ), abs( v.y ), abs( v.z ) ); }
 inline int4 abs( const int4& v ) { return make_int4( abs( v.x ), abs( v.y ), abs( v.z ), abs( v.w ) ); }
 
-inline float3 reflect( const float3& i, const float3& n ) { return i - 2.0f * n * dot( n, i ); }
-
 inline float2 fma( const  float2 a, const  float2 b, const float2 c ) { return float2( fmaf( a.x, b.x, c.x ), fmaf( a.y, b.y, c.y ) ); }
 inline float3 fma( const  float3 a, const  float3 b, const float3 c ) { return float3( fmaf( a.x, b.x, c.x ), fmaf( a.y, b.y, c.y ), fmaf( a.z, b.z, c.z ) ); }
 inline float4 fma( const  float4 a, const  float4 b, const float4 c ) { return float4( fmaf( a.x, b.x, c.x ), fmaf( a.y, b.y, c.y ), fmaf( a.z, b.z, c.z ), fmaf( a.w, b.w, c.w ) ); }
@@ -559,7 +556,7 @@ public:
 	mat2( float2 a, float2 b ) { cell[0] = a.x, cell[1] = b.x, cell[2] = a.y, cell[3] = b.y; }
 	// mat2( float2 a, float2 b ) { cell[0] = a.x, cell[1] = a.y, cell[2] = b.x, cell[3] = b.y; }
 	mat2( float a, float b, float c, float d ) { cell[0] = a, cell[1] = b, cell[2] = c, cell[3] = d; }
-	__declspec(align(16)) float cell[4] = { 1, 0, 0, 1 };
+	alignas(16) float cell[4] = { 1, 0, 0, 1 };
 	constexpr static mat2 Identity() { return mat2{}; }
 	float operator()( const int i, const int j ) const { return cell[i * 2 + j]; }
 	float& operator()( const int i, const int j ) { return cell[i * 2 + j]; }
@@ -570,7 +567,7 @@ class mat4
 {
 public:
 	mat4() = default;
-	__declspec(align(64)) float cell[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+	alignas(64) float cell[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
 	float& operator [] ( const int idx ) { return cell[idx]; }
 	const float& operator [] ( const int idx ) const { return cell[idx]; }
 	float operator()( const int i, const int j ) const { return cell[i * 4 + j]; }
@@ -925,63 +922,6 @@ public:
 	float w = 1, x = 0, y = 0, z = 0;
 };
 
-// axis aligned bounding box class
-class aabb
-{
-public:
-	aabb() = default;
-	aabb( __m128 a, __m128 b ) { bmin4 = a, bmax4 = b; bmin[3] = bmax[3] = 0; }
-	aabb( float3 a, float3 b ) { bmin[0] = a.x, bmin[1] = a.y, bmin[2] = a.z, bmin[3] = 0, bmax[0] = b.x, bmax[1] = b.y, bmax[2] = b.z, bmax[3] = 0; }
-	__inline void Reset() { bmin4 = _mm_set_ps1( 1e34f ), bmax4 = _mm_set_ps1( -1e34f ); }
-	bool Contains( const __m128& p ) const
-	{
-		union { __m128 va4; float va[4]; };
-		union { __m128 vb4; float vb[4]; };
-		va4 = _mm_sub_ps( p, bmin4 ), vb4 = _mm_sub_ps( bmax4, p );
-		return ((va[0] >= 0) && (va[1] >= 0) && (va[2] >= 0) &&
-			(vb[0] >= 0) && (vb[1] >= 0) && (vb[2] >= 0));
-	}
-	__inline void Grow( const aabb& bb ) { bmin4 = _mm_min_ps( bmin4, bb.bmin4 ); bmax4 = _mm_max_ps( bmax4, bb.bmax4 ); }
-	__inline void Grow( const __m128& p ) { bmin4 = _mm_min_ps( bmin4, p ); bmax4 = _mm_max_ps( bmax4, p ); }
-	__inline void Grow( const __m128 min4, const __m128 max4 ) { bmin4 = _mm_min_ps( bmin4, min4 ); bmax4 = _mm_max_ps( bmax4, max4 ); }
-	__inline void Grow( const float3& p ) { __m128 p4 = _mm_setr_ps( p.x, p.y, p.z, 0 ); Grow( p4 ); }
-	aabb Union( const aabb& bb ) const { aabb r; r.bmin4 = _mm_min_ps( bmin4, bb.bmin4 ), r.bmax4 = _mm_max_ps( bmax4, bb.bmax4 ); return r; }
-	static aabb Union( const aabb& a, const aabb& b ) { aabb r; r.bmin4 = _mm_min_ps( a.bmin4, b.bmin4 ), r.bmax4 = _mm_max_ps( a.bmax4, b.bmax4 ); return r; }
-	aabb Intersection( const aabb& bb ) const { aabb r; r.bmin4 = _mm_max_ps( bmin4, bb.bmin4 ), r.bmax4 = _mm_min_ps( bmax4, bb.bmax4 ); return r; }
-	__inline float Extend( const int axis ) const { return bmax[axis] - bmin[axis]; }
-	__inline float Minimum( const int axis ) const { return bmin[axis]; }
-	__inline float Maximum( const int axis ) const { return bmax[axis]; }
-	float Area() const
-	{
-		union { __m128 e4; float e[4]; };
-		e4 = _mm_sub_ps( bmax4, bmin4 );
-		return max( 0.0f, e[0] * e[1] + e[0] * e[2] + e[1] * e[2] );
-	}
-	int LongestAxis() const
-	{
-		int a = 0;
-		if (Extend( 1 ) > Extend( 0 )) a = 1;
-		if (Extend( 2 ) > Extend( a )) a = 2;
-		return a;
-	}
-	// data members
-#pragma warning ( push )
-#pragma warning ( disable: 4201 /* nameless struct / union */ )
-	union
-	{
-		struct
-		{
-			union { __m128 bmin4; float bmin[4]; struct { float3 bmin3; }; };
-			union { __m128 bmax4; float bmax[4]; struct { float3 bmax3; }; };
-		};
-		__m128 bounds[2] = { _mm_setr_ps( 1e34f, 1e34f, 1e34f, 0 ), _mm_setr_ps( -1e34f, -1e34f, -1e34f, 0 ) };
-	};
-#pragma warning ( pop )
-	__inline void SetBounds( const __m128 min4, const __m128 max4 ) { bmin4 = min4; bmax4 = max4; }
-	__inline __m128 Center() const { return _mm_mul_ps( _mm_add_ps( bmin4, bmax4 ), _mm_set_ps1( 0.5f ) ); }
-	__inline float Center( uint axis ) const { return (bmin[axis] + bmax[axis]) * 0.5f; }
-};
-
 // matrix / vector multiplication
 float3 TransformPosition( const float3& a, const mat4& M );
 float3 TransformVector( const float3& a, const mat4& M );
@@ -1003,34 +943,12 @@ float Rand( float range );
 float noise2D( const float x, const float y );
 float noise3D( const float x, const float y, const float z );
 
-// Ray tracing math
-inline float3 diffusereflection( const float3 N, uint& seed )
-{
-	float3 R;
-	do
-	{
-		R = make_float3( RandomFloat( seed ) * 2 - 1, RandomFloat( seed ) * 2 - 1, RandomFloat( seed ) * 2 - 1 );
-	} while (dot( R, R ) > 1);
-	if (dot( R, N ) < 0) R *= -1.0f;
-	return normalize( R );
-}
-
-inline float3 cosineweighteddiffusereflection( const float3 N, uint& seed )
-{
-	// blog.demofox.org/2020/06/06/casual-shadertoy-path-tracing-2-image-improvement-and-glossy-reflections
-	float3 R;
-	do
-	{
-		R = make_float3( RandomFloat( seed ) * 2 - 1, RandomFloat( seed ) * 2 - 1, RandomFloat( seed ) * 2 - 1 );
-	} while (dot( R, R ) > 1);
-	return normalize( N + normalize( R ) );
-}
-
 // half-floats
 float half_to_float( const half x );
 half float_to_half( const float x );
 
 // bad float detection (method from OpenCV)
+#ifdef _MSC_VER // elsewhere <cmath> already provides isnan( float ) and isinf( float )
 inline bool isnan( const float value )
 {
 	const uint ieee754 = *reinterpret_cast<const uint*>(&value);
@@ -1041,6 +959,7 @@ inline bool isinf( const float value )
 	const uint ieee754 = *reinterpret_cast<const uint*>(&value);
 	return (ieee754 & 0x7fffffff) == 0x7f800000;
 }
+#endif
 inline bool badfloat( const float value )
 {
 	const uint ieee754 = *reinterpret_cast<const uint*>(&value);

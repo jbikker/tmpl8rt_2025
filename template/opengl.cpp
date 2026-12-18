@@ -1,10 +1,8 @@
-// Template, 2024 IGAD Edition
+// Template, 2026 IGAD Edition
 // Get the latest version from: https://github.com/jbikker/tmpl8
-// IGAD/NHTV/BUAS/UU - Jacco Bikker - 2006-2024
+// IGAD/NHTV/BUAS/UU - Jacco Bikker - 2006-2026
 
 #include "precomp.h"
-
-extern bool IGP_detected;
 
 void FatalError( const char* fmt, ... )
 {
@@ -13,10 +11,10 @@ void FatalError( const char* fmt, ... )
 	va_start( args, fmt );
 	vsnprintf( t, sizeof( t ), fmt, args );
 	va_end( args );
-#ifdef _MSC_VER
+#ifdef _WIN32
 	MessageBox( NULL, t, "Fatal error", MB_OK );
 #else
-	fprintf( stderr, t );
+	fprintf( stderr, "%s", t );
 #endif
 	while (1) exit( 0 );
 }

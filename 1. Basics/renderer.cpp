@@ -5,9 +5,7 @@
 // -----------------------------------------------------------
 void Renderer::Init()
 {
-	// create fp32 rgb pixel buffer to render to
-	accumulator = (float4*)MALLOC64( SCRWIDTH * SCRHEIGHT * 16 );
-	memset( accumulator, 0, SCRWIDTH * SCRHEIGHT * 16 );
+	// implement if you want to do things on startup
 }
 
 // -----------------------------------------------------------
@@ -41,10 +39,10 @@ void Renderer::Tick( float deltaTime )
 		// trace a primary ray for each pixel on the line
 		for (int x = 0; x < SCRWIDTH; x++)
 		{
-			float4 pixel = float4( Trace( camera.GetPrimaryRay( (float)x, (float)y ) ), 0 );
-			// translate accumulator contents to rgb32 pixels
+			Ray r = camera.GetPrimaryRay( (float)x, (float)y );
+			float4 pixel = float4( Trace( r ), 0 );
+			// translate the fp32 color to an rgb32 pixel
 			screen->pixels[x + y * SCRWIDTH] = RGBF32_to_RGB8( &pixel );
-			accumulator[x + y * SCRWIDTH] = pixel;
 		}
 	}
 	// performance report - running average - ms, MRays/s
