@@ -8,12 +8,13 @@ public:
 	float3 Trace( Ray& ray );
 	void Tick( float deltaTime );
 	void UI();
-	void MouseMove( int x, int y ) { mousePos.x = x, mousePos.y = y; }
+	void MouseMove( int x, int y ) { mousePos = int2( x, y ); }
 	// data members
-	int2 mousePos;
+	int2 mousePos = 0;
 	Scene scene;
 	Camera camera;
 	bool animating = true;
-	float anim_time = 0;
+	float animTime = 0;
 	float frameTime = 10; // running average of the render time, in ms
+	float frameTimeAlpha = 1; // weight of the newest frame in that average
 };

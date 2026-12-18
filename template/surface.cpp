@@ -182,15 +182,15 @@ void Surface::CopyToScaled( Surface* d )
 	float dy = (float)height / h;
 	// loop over pixels in surface d
 	float thisy = 0;
-	for( int a = 0, y = 0; y < h; y++ ) 
+	for (int a = 0, y = 0; y < h; y++)
 	{
 		float thisx = 0;
-		for( int x = 0; x < w; x++ )
+		for (int x = 0; x < w; x++)
 		{
 			// read pixel from this
-			uint p = pixels[(int)thisx + (int)thisy * this->width];
+			uint p = pixels[(int)thisx + (int)thisy * width];
 			// plot pixel to d
-			d->pixels[a++] = p; //d->Plot( x, y, p );
+			d->pixels[a++] = p;
 			// advance
 			thisx += dx;
 		}

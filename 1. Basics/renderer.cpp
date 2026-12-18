@@ -23,8 +23,9 @@ float3 Renderer::Trace( Ray& ray )
 // -----------------------------------------------------------
 void Renderer::Tick( float deltaTime )
 {
-	// animation
-	if (animating) scene.SetTime( anim_time += deltaTime * 0.002f );
+	// handle user input and animation before rendering the frame
+	camera.HandleInput( deltaTime );
+	if (animating) scene.SetTime( animTime += deltaTime * 0.002f );
 	// pixel loop
 	Timer t;
 	// lines are executed as OpenMP parallel tasks (disabled in DEBUG)
@@ -41,11 +42,8 @@ void Renderer::Tick( float deltaTime )
 		}
 	}
 	// performance report - running average, shown in UI()
-	static float alpha = 1;
-	frameTime = (1 - alpha) * frameTime + alpha * t.elapsed() * 1000;
-	if (alpha > 0.05f) alpha *= 0.5f;
-	// handle user input
-	camera.HandleInput( deltaTime );
+	frameTime = (1 - frameTimeAlpha) * frameTime + frameTimeAlpha * t.elapsed() * 1000;
+	if (frameTimeAlpha > 0.05f) frameTimeAlpha *= 0.5f;
 }
 
 // -----------------------------------------------------------
